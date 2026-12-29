@@ -31,7 +31,7 @@ R: `Routine not found`, `Unauthorized access to routine`. S: `Step not found`, `
 
 ## Behaviour
 - Name required (`Name is required`), unique per user. Step text required (`Text is required`). Notes optional, null clears.
-- Other validation messages: `Position is required`, `Position must be non-negative`, `Position is out of range`, `Day of week is required`, `Day of week must be between 0 (Sunday) and 6 (Saturday)`, `Action is required`. Limits are in `conventions.md`.
+- Other validation messages: `Position is required`, `Position must be non-negative`, `Position is out of range`, `Day of week is required`, `Day of week must be between 0 (Sunday) and 6 (Saturday)`, `Day of week must not repeat`, `Action is required`. Limits are in `conventions.md`.
 - Success messages: `Routine deleted successfully`, `Step deleted successfully`, `Prompt dismissed`.
 - Routines are ordered by name, steps by position, schedules by day, history by date.
 - Step create without a position appends; with one it is the stored 1-based position. Reorder takes a non-negative 0-based index.

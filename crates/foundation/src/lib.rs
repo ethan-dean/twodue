@@ -1,3 +1,4 @@
+pub mod delivery;
 pub mod fault;
 pub mod graphql;
 pub mod hub;

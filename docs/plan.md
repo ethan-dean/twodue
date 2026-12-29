@@ -49,14 +49,14 @@ Done first because the contract depends on it. Uses a throwaway subgraph if need
 - [ ] Logging and metrics are wired and silent unless debugging is switched on. Passwords, tokens and todo text are never logged.
 
 ## 4. Simulation
-- [ ] One seed decides everything in a run: the same seed gives an identical trace twice.
-- [ ] Faults cover delay, drop, duplicate, reorder, partition, crash and lost uncommitted writes.
-- [ ] Random users perform random valid and invalid operations across all four services.
-- [ ] A simple reference model of the contract runs alongside, and any difference fails the run.
-- [ ] A failure prints its seed and the command to replay it.
-- [ ] Seeds of fixed bugs are stored and replayed on every run.
-- [ ] A deliberately introduced bug in each service is caught, then removed.
-- [ ] The default run finishes in under a minute using all cores. A longer run is available by option.
+- [x] One seed decides everything in a run: the same seed gives an identical trace twice.
+- [x] Faults cover delay, drop, duplicate, reorder, partition, crash and lost uncommitted writes.
+- [x] Random users perform random valid and invalid operations across all four services.
+- [x] A simple reference model of the contract runs alongside, and any difference fails the run.
+- [x] A failure prints its seed and the command to replay it.
+- [x] Seeds of fixed bugs are stored and replayed on every run.
+- [x] A deliberately introduced bug in each service is caught, then removed.
+- [x] The default run finishes in under a minute using all cores. A longer run is available by option.
 
 ## 5. Identity
 - [ ] Every operation in `api/identity.md` behaves as written, with its exact messages.

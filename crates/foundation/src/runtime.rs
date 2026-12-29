@@ -1,7 +1,10 @@
 #![allow(clippy::disallowed_methods)]
 
 use axum::Router;
+use axum::extract::{Request, State};
 use axum::http::StatusCode;
+use axum::middleware::{Next, from_fn_with_state};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use futures::future::BoxFuture;
 use std::net::SocketAddr;
@@ -9,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
 
 use crate::fault::Fault;
@@ -21,6 +24,8 @@ use crate::settings::{SettingError, Settings};
 pub const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const STARTUP_RETRY_DELAY: Duration = Duration::from_millis(250);
+const REQUESTS_MAX: usize = 512;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 const GRPC_CONCURRENCY_MAX: usize = 64;
 const GRPC_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -77,6 +82,20 @@ pub async fn relay_loop(database: Database, publisher: Arc<dyn EventPublisher>) 
     }
 }
 
+async fn limit_requests(
+    State(requests): State<Arc<Semaphore>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Ok(_permit) = requests.try_acquire() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    match tokio::time::timeout(REQUEST_TIMEOUT, next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => StatusCode::GATEWAY_TIMEOUT.into_response(),
+    }
+}
+
 fn with_health(http: Router, database: Database) -> Router {
     let ready = move || async move {
         if database.ping().await {
@@ -85,7 +104,9 @@ fn with_health(http: Router, database: Database) -> Router {
             StatusCode::SERVICE_UNAVAILABLE
         }
     };
-    http.route("/health/live", get(|| async { StatusCode::OK }))
+    let requests_max = Arc::new(Semaphore::new(REQUESTS_MAX));
+    http.layer(from_fn_with_state(requests_max, limit_requests))
+        .route("/health/live", get(|| async { StatusCode::OK }))
         .route("/health/ready", get(ready))
 }
 

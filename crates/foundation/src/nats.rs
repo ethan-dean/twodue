@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use crate::fault::Fault;
 use crate::outbox::OutboxEvent;
-use crate::ports::{Clock, EventPublisher};
+use crate::ports::{Clock, EventConsumer, EventHandler, EventPublisher};
+use crate::real::SystemClock;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -71,7 +72,7 @@ impl EventStream {
     async fn consume_until_error(
         &self,
         sequence_last: &mut Option<u64>,
-        handle: &(dyn Fn(&[u8]) + Send + Sync),
+        handle: EventHandler<'_>,
     ) -> Result<(), Fault> {
         let deliver_policy = match *sequence_last {
             None => DeliverPolicy::New,
@@ -102,18 +103,6 @@ impl EventStream {
         Err(Fault::internal("the event stream ended"))
     }
 
-    pub async fn consume(&self, clock: &dyn Clock, handle: &(dyn Fn(&[u8]) + Send + Sync)) {
-        let mut sequence_last = None;
-        loop {
-            let result = self.consume_until_error(&mut sequence_last, handle).await;
-            if let Err(fault) = result {
-                tracing::debug!(service = self.service, ?fault, "event consumer restarts");
-            }
-            sequence_last = self.sequence_resume(sequence_last).await;
-            clock.sleep(RETRY_DELAY).await;
-        }
-    }
-
     async fn sequence_resume(&self, sequence_last: Option<u64>) -> Option<u64> {
         let sequence = sequence_last?;
         match self.stream().await {
@@ -123,15 +112,27 @@ impl EventStream {
     }
 }
 
+#[async_trait]
+impl EventConsumer for EventStream {
+    async fn consume(&self, handle: EventHandler<'_>) {
+        let mut sequence_last = None;
+        loop {
+            let result = self.consume_until_error(&mut sequence_last, handle).await;
+            if let Err(fault) = result {
+                tracing::debug!(service = self.service, ?fault, "event consumer restarts");
+            }
+            sequence_last = self.sequence_resume(sequence_last).await;
+            SystemClock.sleep(RETRY_DELAY).await;
+        }
+    }
+}
+
 pub fn subject_pure(service: &str) -> String {
     format!("{service}.events")
 }
 
-#[async_trait]
-impl EventPublisher for EventStream {
-    async fn publish(&self, event: &OutboxEvent) -> Result<(), Fault> {
-        assert!(event.user_id > 0);
-        self.stream().await?;
+impl EventStream {
+    async fn publish_once(&self, event: &OutboxEvent) -> Result<(), Fault> {
         let message = PublishMessage::build()
             .payload(event.payload.clone().into())
             .message_id(format!("{}-{}", self.service, event.id));
@@ -142,6 +143,18 @@ impl EventPublisher for EventStream {
             .map_err(Fault::internal)?;
         acknowledgement.await.map_err(Fault::internal)?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl EventPublisher for EventStream {
+    async fn publish(&self, event: &OutboxEvent) -> Result<(), Fault> {
+        assert!(event.user_id > 0);
+        if self.publish_once(event).await.is_ok() {
+            return Ok(());
+        }
+        self.stream().await?;
+        self.publish_once(event).await
     }
 }
 
@@ -158,8 +171,11 @@ impl Broadcast {
             .await
             .map_err(Fault::internal)
     }
+}
 
-    pub async fn receive(&self, clock: &dyn Clock, handle: &(dyn Fn(&[u8]) + Send + Sync)) {
+#[async_trait]
+impl EventConsumer for Broadcast {
+    async fn consume(&self, handle: EventHandler<'_>) {
         loop {
             match self.client.subscribe(self.subject).await {
                 Ok(mut messages) => {
@@ -169,7 +185,9 @@ impl Broadcast {
                 }
                 Err(error) => tracing::debug!(%error, "broadcast subscription failed"),
             }
-            clock.sleep(RETRY_DELAY).await;
+            SystemClock.sleep(RETRY_DELAY).await;
         }
     }
 }
+
+pub const SNAPSHOT_SUBJECT: &str = "timezones.snapshot";

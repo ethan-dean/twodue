@@ -19,3 +19,10 @@ pub trait Entropy: Send + Sync {
 pub trait EventPublisher: Send + Sync {
     async fn publish(&self, event: &OutboxEvent) -> Result<(), Fault>;
 }
+
+pub type EventHandler<'handler> = &'handler (dyn Fn(&[u8]) + Send + Sync);
+
+#[async_trait]
+pub trait EventConsumer: Send + Sync {
+    async fn consume(&self, handle: EventHandler<'_>);
+}
