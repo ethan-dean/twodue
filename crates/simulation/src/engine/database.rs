@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::engine::signal::Signal;
-use crate::engine::world::{World, lost};
+use crate::engine::world::{World, lost_pure};
 
 const LOCK_TIMEOUT: TimeDelta = TimeDelta::seconds(4);
 
@@ -85,7 +85,7 @@ impl<Data: Tables> SimulatedDatabase<Data> {
             return Err(if is_conflict {
                 Fault::Conflict
             } else {
-                lost("the database failed")
+                lost_pure("the database failed")
             });
         }
         Ok(())
@@ -184,7 +184,7 @@ impl<Data: Tables> SimulatedTransaction<Data> {
             .world
             .fails("commit unknown", |rates| rates.commit_unknown)
         {
-            return Err(lost("the commit reply was lost"));
+            return Err(lost_pure("the commit reply was lost"));
         }
         Ok(())
     }

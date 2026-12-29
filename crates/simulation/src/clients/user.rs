@@ -118,12 +118,12 @@ impl Client {
         }
     }
 
-    fn zone(&self) -> Tz {
+    fn zone_pure(&self) -> Tz {
         let zone = self.zones.last().map_or("UTC", String::as_str);
         parse_timezone_pure(zone).expect("stored zones are valid")
     }
 
-    fn counts(&self) -> [usize; 3] {
+    fn counts_pure(&self) -> [usize; 3] {
         let databases = &self.cluster.databases;
         [
             databases.todos.history_count(),
@@ -175,7 +175,7 @@ impl Client {
 
     fn possible_zones(&mut self) -> Vec<Tz> {
         let Some(user_id) = self.user_id else {
-            return vec![self.zone()];
+            return vec![self.zone_pure()];
         };
         let mut oldest = self.zones.len() - 1;
         for (group, zone) in self.cached_zones(user_id) {
@@ -266,7 +266,7 @@ impl Client {
         let world = Arc::clone(&self.cluster.world);
         let start = world.state().now;
         let id_first_new = world.state().id_next;
-        let counts = self.counts();
+        let counts = self.counts_pure();
         world.record(|| format!("{} batch {operations:?}", self.email));
         let user_id = self.user_id.unwrap_or(MISSING_ID);
         let before = self.possible_zones();
@@ -359,7 +359,7 @@ impl Client {
             0..=54 => TimeDelta::microseconds(self.random.between(0, 2_000_000)),
             55..=74 => TimeDelta::seconds(self.random.between(0, 7200)),
             75..=91 => {
-                let until = next_midnight_pure(now, self.zone()) - now;
+                let until = next_midnight_pure(now, self.zone_pure()) - now;
                 (until - TimeDelta::microseconds(self.random.between(0, 50_000)))
                     .max(TimeDelta::zero())
             }
@@ -378,7 +378,7 @@ impl Client {
         );
     }
 
-    fn is_locked_out(&self) -> bool {
+    fn is_locked_out_pure(&self) -> bool {
         let now = self.cluster.world.state().now;
         self.state.account.account.as_ref().is_some_and(|account| {
             let secret = account.verification.as_ref();
@@ -400,7 +400,7 @@ impl Client {
             self.wait().await;
             self.check_unchanged();
             maybe_strike(&self.cluster, &mut self.random);
-            if self.is_locked_out() && self.random.chance(30) {
+            if self.is_locked_out_pure() && self.random.chance(30) {
                 self.start_over();
             }
             if self.random.chance(3) {
@@ -411,7 +411,7 @@ impl Client {
             let scene = Scene {
                 state: &self.state,
                 foreign: self.foreign,
-                today: today_pure(self.cluster.world.state().now, self.zone()),
+                today: today_pure(self.cluster.world.state().now, self.zone_pure()),
                 email: &self.email,
                 mails: &mails,
             };

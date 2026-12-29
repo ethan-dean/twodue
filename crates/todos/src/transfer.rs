@@ -16,17 +16,17 @@ use crate::service::TodosService;
 use crate::store::NewRecurring;
 
 fn date_pure(text: &str) -> Result<chrono::NaiveDate, Fault> {
-    parse_date_pure(text).ok_or_else(|| Fault::internal("an imported date is invalid"))
+    parse_date_pure(text).ok_or_else(|| Fault::internal_pure("an imported date is invalid"))
 }
 
 fn instant_pure(text: &str) -> Result<DateTime<Utc>, Fault> {
-    let parsed = DateTime::parse_from_rfc3339(text).map_err(Fault::internal)?;
+    let parsed = DateTime::parse_from_rfc3339(text).map_err(Fault::internal_pure)?;
     Ok(parsed.with_timezone(&Utc))
 }
 
 fn new_recurring_pure(record: &RecurringRecord) -> Result<NewRecurring, Fault> {
     let recurrence = recurrence_from_name_pure(&record.recurrence_type)
-        .ok_or_else(|| Fault::internal("an imported recurrence is invalid"))?;
+        .ok_or_else(|| Fault::internal_pure("an imported recurrence is invalid"))?;
     Ok(NewRecurring {
         text: record.text.clone(),
         recurrence,
@@ -40,7 +40,7 @@ type RecurringIds = BTreeMap<i32, i32>;
 fn known_id_pure(ids: &RecurringIds, id: i32) -> Result<i32, Fault> {
     ids.get(&id)
         .copied()
-        .ok_or_else(|| Fault::internal("an imported reference is invalid"))
+        .ok_or_else(|| Fault::internal_pure("an imported reference is invalid"))
 }
 
 fn new_todo_pure(record: &TodoRecord, ids: &RecurringIds) -> Result<Todo, Fault> {

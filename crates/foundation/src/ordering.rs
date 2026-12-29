@@ -14,7 +14,7 @@ pub fn insertion_index_pure(position: Option<i32>, count: usize) -> Result<usize
         return Ok(count);
     };
     if position < 0 {
-        return Err(Fault::rejected(POSITION_NEGATIVE));
+        return Err(Fault::rejected_pure(POSITION_NEGATIVE));
     }
     let index = usize::try_from(position.max(1) - 1).expect("position is positive");
     Ok(index.min(count))
@@ -22,10 +22,10 @@ pub fn insertion_index_pure(position: Option<i32>, count: usize) -> Result<usize
 
 pub fn target_index_pure(position: i32, count: usize) -> Result<usize, Fault> {
     let Ok(index) = usize::try_from(position) else {
-        return Err(Fault::rejected(POSITION_NEGATIVE));
+        return Err(Fault::rejected_pure(POSITION_NEGATIVE));
     };
     if index >= count {
-        return Err(Fault::rejected(POSITION_OUT_OF_RANGE));
+        return Err(Fault::rejected_pure(POSITION_OUT_OF_RANGE));
     }
     Ok(index)
 }

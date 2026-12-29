@@ -44,13 +44,13 @@ pub fn dates_pure(
         return Ok(Dates::One(date));
     }
     let (Some(start), Some(end)) = (start, end) else {
-        return Err(Fault::rejected(messages::DATES_REQUIRED));
+        return Err(Fault::rejected_pure(messages::DATES_REQUIRED));
     };
     if end < start {
-        return Err(Fault::rejected(messages::DATES_REVERSED));
+        return Err(Fault::rejected_pure(messages::DATES_REVERSED));
     }
     if end.signed_duration_since(start).num_days() + 1 > RANGE_DAYS_MAX {
-        return Err(Fault::rejected(messages::DATES_TOO_FAR_APART));
+        return Err(Fault::rejected_pure(messages::DATES_TOO_FAR_APART));
     }
     Ok(Dates::Range(start, end))
 }
@@ -170,8 +170,10 @@ async fn renumber(transaction: Transaction<'_>, dates: BTreeSet<NaiveDate>) -> R
 
 async fn owned_todo(transaction: Transaction<'_>, user_id: i32, id: i32) -> Result<Todo, Fault> {
     match transaction.todo(id).await? {
-        None => Err(Fault::rejected(messages::TODO_NOT_FOUND)),
-        Some(owned) if owned.user_id != user_id => Err(Fault::rejected(messages::TODO_NOT_OWNED)),
+        None => Err(Fault::rejected_pure(messages::TODO_NOT_FOUND)),
+        Some(owned) if owned.user_id != user_id => {
+            Err(Fault::rejected_pure(messages::TODO_NOT_OWNED))
+        }
         Some(owned) => Ok(owned.record),
     }
 }
@@ -182,9 +184,9 @@ async fn owned_recurring(
     id: i32,
 ) -> Result<Recurring, Fault> {
     match transaction.recurring(id).await? {
-        None => Err(Fault::rejected(messages::RECURRING_NOT_FOUND)),
+        None => Err(Fault::rejected_pure(messages::RECURRING_NOT_FOUND)),
         Some(owned) if owned.user_id != user_id => {
-            Err(Fault::rejected(messages::RECURRING_NOT_OWNED))
+            Err(Fault::rejected_pure(messages::RECURRING_NOT_OWNED))
         }
         Some(owned) => Ok(owned.record),
     }
@@ -224,7 +226,7 @@ async fn locate_instance(
         .skips_between(instance.date, instance.date)
         .await?;
     if skips.contains(&instance) || !is_due_pure(&recurring, instance.date) {
-        return Err(Fault::rejected(messages::RECURRING_NOT_FOUND));
+        return Err(Fault::rejected_pure(messages::RECURRING_NOT_FOUND));
     }
     let before = sorted_pure(transaction.todos_on(&[instance.date]).await?);
     let mut todos = vec![new_todo_pure(

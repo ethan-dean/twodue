@@ -10,6 +10,7 @@ pub mod postgres;
 pub mod real;
 pub mod runtime;
 pub mod settings;
+pub mod socket;
 pub mod telemetry;
 pub mod text;
 pub mod timezones;

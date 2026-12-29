@@ -25,7 +25,7 @@ impl Settings {
         Self { values }
     }
 
-    pub fn text(&self, name: &str) -> Result<String, SettingError> {
+    pub fn text_pure(&self, name: &str) -> Result<String, SettingError> {
         match self.values.get(name) {
             None => Err(error_pure(name, "is missing")),
             Some(value) if value.trim().is_empty() => Err(error_pure(name, "is empty")),
@@ -33,8 +33,8 @@ impl Settings {
         }
     }
 
-    pub fn url(&self, name: &str, schemes: &[&str]) -> Result<String, SettingError> {
-        let value = self.text(name)?;
+    pub fn url_pure(&self, name: &str, schemes: &[&str]) -> Result<String, SettingError> {
+        let value = self.text_pure(name)?;
         let known = schemes.iter().any(|scheme| {
             value
                 .strip_prefix(scheme)
@@ -47,23 +47,23 @@ impl Settings {
         }
     }
 
-    pub fn address(&self, name: &str) -> Result<SocketAddr, SettingError> {
-        self.text(name)?
+    pub fn address_pure(&self, name: &str) -> Result<SocketAddr, SettingError> {
+        self.text_pure(name)?
             .parse()
             .map_err(|_| error_pure(name, "is not an address and port"))
     }
 
-    pub fn count(&self, name: &str, minimum: u32, maximum: u32) -> Result<u32, SettingError> {
+    pub fn count_pure(&self, name: &str, minimum: u32, maximum: u32) -> Result<u32, SettingError> {
         assert!(minimum <= maximum);
-        match self.text(name)?.parse::<u32>() {
+        match self.text_pure(name)?.parse::<u32>() {
             Ok(value) if (minimum..=maximum).contains(&value) => Ok(value),
             Ok(_) => Err(error_pure(name, "is out of range")),
             Err(_) => Err(error_pure(name, "is not a number")),
         }
     }
 
-    pub fn flag(&self, name: &str) -> Result<bool, SettingError> {
-        match self.text(name)?.as_str() {
+    pub fn flag_pure(&self, name: &str) -> Result<bool, SettingError> {
+        match self.text_pure(name)?.as_str() {
             "true" => Ok(true),
             "false" => Ok(false),
             _ => Err(error_pure(name, "must be true or false")),

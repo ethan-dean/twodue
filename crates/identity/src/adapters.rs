@@ -40,12 +40,12 @@ fn argon2_pure() -> Argon2<'static> {
 fn hash_pure(password: &str, salt: &[u8]) -> Result<String, Fault> {
     let hash: PasswordHash = argon2_pure()
         .hash_password_with_salt(password.as_bytes(), salt)
-        .map_err(Fault::internal)?;
+        .map_err(Fault::internal_pure)?;
     Ok(hash.to_string())
 }
 
 fn verify_pure(password: &str, password_hash: &str) -> Result<bool, Fault> {
-    let parsed = PasswordHash::new(password_hash).map_err(Fault::internal)?;
+    let parsed = PasswordHash::new(password_hash).map_err(Fault::internal_pure)?;
     Ok(argon2_pure()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok())
@@ -72,19 +72,19 @@ impl Argon2Passwords {
 #[async_trait]
 impl Passwords for Argon2Passwords {
     async fn hash(&self, password: String) -> Result<String, Fault> {
-        let _permit = self.permits.acquire().await.map_err(Fault::internal)?;
+        let _permit = self.permits.acquire().await.map_err(Fault::internal_pure)?;
         let mut salt = [0_u8; SALT_BYTES];
         SystemEntropy.fill(&mut salt);
         let work = tokio::task::spawn_blocking(move || hash_pure(&password, &salt));
-        work.await.map_err(Fault::internal)?
+        work.await.map_err(Fault::internal_pure)?
     }
 
     async fn verify(&self, password: String, password_hash: Option<String>) -> Result<bool, Fault> {
-        let _permit = self.permits.acquire().await.map_err(Fault::internal)?;
+        let _permit = self.permits.acquire().await.map_err(Fault::internal_pure)?;
         let is_present = password_hash.is_some();
         let password_hash = password_hash.unwrap_or_else(|| self.absent_hash.clone());
         let work = tokio::task::spawn_blocking(move || verify_pure(&password, &password_hash));
-        Ok(work.await.map_err(Fault::internal)?? && is_present)
+        Ok(work.await.map_err(Fault::internal_pure)?? && is_present)
     }
 }
 
@@ -101,18 +101,19 @@ pub struct RsaSigner {
 
 impl RsaSigner {
     pub fn from_file(path: &str) -> Result<Self, Fault> {
-        let pem = std::fs::read(path)
-            .map_err(|error| Fault::internal(format!("the signing key is unreadable: {error}")))?;
+        let pem = std::fs::read(path).map_err(|error| {
+            Fault::internal_pure(format!("the signing key is unreadable: {error}"))
+        })?;
         let key = EncodingKey::from_rsa_pem(&pem)
-            .map_err(|_| Fault::internal("the signing key is not an RSA private key"))?;
+            .map_err(|_| Fault::internal_pure("the signing key is not an RSA private key"))?;
         Ok(Self { key })
     }
 
-    pub fn public_keys(&self) -> Result<String, Fault> {
-        let mut key =
-            Jwk::from_encoding_key(&self.key, TokenAlgorithm::RS256).map_err(Fault::internal)?;
+    pub fn public_keys_pure(&self) -> Result<String, Fault> {
+        let mut key = Jwk::from_encoding_key(&self.key, TokenAlgorithm::RS256)
+            .map_err(Fault::internal_pure)?;
         key.common.key_id = Some(KEY_ID.to_owned());
-        serde_json::to_string(&JwkSet { keys: vec![key] }).map_err(Fault::internal)
+        serde_json::to_string(&JwkSet { keys: vec![key] }).map_err(Fault::internal_pure)
     }
 }
 
@@ -128,7 +129,7 @@ impl Signer for RsaSigner {
             iat: now.timestamp(),
             exp: (now + TOKEN_LIFETIME).timestamp(),
         };
-        encode(&header, &claims, &self.key).map_err(Fault::internal)
+        encode(&header, &claims, &self.key).map_err(Fault::internal_pure)
     }
 }
 
@@ -153,7 +154,7 @@ impl ResendMailer {
             .timeout(EMAIL_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(Fault::internal)?;
+            .map_err(Fault::internal_pure)?;
         Ok(Self {
             client,
             url: format!("{url}/emails"),
@@ -180,16 +181,16 @@ impl Mailer for ResendMailer {
         match request.send().await.map(|response| response.status()) {
             Ok(status) if status.is_success() => Ok(()),
             Ok(status) if matches!(status.as_u16(), 400 | 422) => {
-                Err(Fault::rejected(messages::EMAIL_REJECTED))
+                Err(Fault::rejected_pure(messages::EMAIL_REJECTED))
             }
             Ok(status) => {
                 tracing::debug!(%status, "the email service refused a request");
-                Err(Fault::rejected(messages::EMAIL_UNAVAILABLE))
+                Err(Fault::rejected_pure(messages::EMAIL_UNAVAILABLE))
             }
             Err(error) => {
                 let error = error.without_url();
                 tracing::debug!(%error, "the email service could not be reached");
-                Err(Fault::rejected(messages::EMAIL_UNAVAILABLE))
+                Err(Fault::rejected_pure(messages::EMAIL_UNAVAILABLE))
             }
         }
     }
@@ -198,7 +199,7 @@ impl Mailer for ResendMailer {
 #[async_trait]
 impl TimezoneBroadcast for Broadcast {
     async fn send(&self, timezones: &[UserTimezone]) -> Result<(), Fault> {
-        let payload = serde_json::to_string(timezones).map_err(Fault::internal)?;
+        let payload = serde_json::to_string(timezones).map_err(Fault::internal_pure)?;
         Broadcast::send(self, payload).await
     }
 }

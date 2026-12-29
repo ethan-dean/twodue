@@ -1,5 +1,5 @@
 use async_graphql::{Context, Enum, Object, Result, SimpleObject, Subscription};
-use foundation::graphql::{DateTimeScalar, caller};
+use foundation::graphql::{DateTimeScalar, context_caller_pure};
 use foundation::hub::Hub;
 use futures::{Stream, StreamExt};
 use std::sync::Arc;
@@ -95,14 +95,16 @@ fn message_pure(message: &str) -> MessageResult {
     }
 }
 
-fn service<'context>(context: &Context<'context>) -> &'context ListsService {
+fn service_pure<'context>(context: &Context<'context>) -> &'context ListsService {
     context.data_unchecked::<Arc<ListsService>>()
 }
 
 #[Object]
 impl Query {
     async fn later_lists(&self, context: &Context<'_>) -> Result<Vec<LaterList>> {
-        let lists = service(context).lists(caller(context)?).await?;
+        let lists = service_pure(context)
+            .lists(context_caller_pure(context)?)
+            .await?;
         Ok(lists.into_iter().map(list_pure).collect())
     }
 
@@ -111,7 +113,9 @@ impl Query {
         context: &Context<'_>,
         list_id: i32,
     ) -> Result<Vec<LaterListTodo>> {
-        let items = service(context).items(caller(context)?, list_id).await?;
+        let items = service_pure(context)
+            .items(context_caller_pure(context)?, list_id)
+            .await?;
         Ok(items.into_iter().map(item_pure).collect())
     }
 }
@@ -123,9 +127,11 @@ impl Mutation {
         context: &Context<'_>,
         list_name: String,
     ) -> Result<LaterList> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(list_pure(
-            service(context).create_list(user_id, list_name).await?,
+            service_pure(context)
+                .create_list(user_id, list_name)
+                .await?,
         ))
     }
 
@@ -135,14 +141,18 @@ impl Mutation {
         id: i32,
         list_name: String,
     ) -> Result<LaterList> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(list_pure(
-            service(context).rename_list(user_id, id, list_name).await?,
+            service_pure(context)
+                .rename_list(user_id, id, list_name)
+                .await?,
         ))
     }
 
     async fn delete_later_list(&self, context: &Context<'_>, id: i32) -> Result<MessageResult> {
-        service(context).delete_list(caller(context)?, id).await?;
+        service_pure(context)
+            .delete_list(context_caller_pure(context)?, id)
+            .await?;
         Ok(message_pure(messages::LIST_DELETED))
     }
 
@@ -153,9 +163,9 @@ impl Mutation {
         text: String,
         position: Option<i32>,
     ) -> Result<LaterListTodo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(item_pure(
-            service(context)
+            service_pure(context)
                 .create_item(user_id, list_id, text, position)
                 .await?,
         ))
@@ -168,9 +178,9 @@ impl Mutation {
         id: i32,
         text: String,
     ) -> Result<LaterListTodo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(item_pure(
-            service(context)
+            service_pure(context)
                 .update_item_text(user_id, list_id, id, text)
                 .await?,
         ))
@@ -183,8 +193,8 @@ impl Mutation {
         id: i32,
         position: i32,
     ) -> Result<LaterListTodo> {
-        let user_id = caller(context)?;
-        let item = service(context)
+        let user_id = context_caller_pure(context)?;
+        let item = service_pure(context)
             .update_item_position(user_id, list_id, id, position)
             .await?;
         Ok(item_pure(item))
@@ -196,9 +206,9 @@ impl Mutation {
         list_id: i32,
         id: i32,
     ) -> Result<LaterListTodo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(item_pure(
-            service(context)
+            service_pure(context)
                 .set_item_completed(user_id, list_id, id, true)
                 .await?,
         ))
@@ -210,9 +220,9 @@ impl Mutation {
         list_id: i32,
         id: i32,
     ) -> Result<LaterListTodo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(item_pure(
-            service(context)
+            service_pure(context)
                 .set_item_completed(user_id, list_id, id, false)
                 .await?,
         ))
@@ -224,8 +234,8 @@ impl Mutation {
         list_id: i32,
         id: i32,
     ) -> Result<MessageResult> {
-        service(context)
-            .delete_item(caller(context)?, list_id, id)
+        service_pure(context)
+            .delete_item(context_caller_pure(context)?, list_id, id)
             .await?;
         Ok(message_pure(messages::ITEM_DELETED))
     }
@@ -237,7 +247,7 @@ impl Subscription {
         &self,
         context: &Context<'_>,
     ) -> Result<impl Stream<Item = LaterListEvent> + use<>> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let hub = context.data_unchecked::<Arc<Hub<ListEvent>>>();
         Ok(hub.subscribe(user_id)?.map(event_pure))
     }

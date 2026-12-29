@@ -5,14 +5,14 @@ use std::time::Duration;
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Status};
 
-use crate::message_bytes_max;
+use crate::message_bytes_max_pure;
 use crate::wire;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub fn channel(url: &str) -> Result<Channel, Fault> {
-    let endpoint = Endpoint::from_shared(url.to_owned()).map_err(Fault::internal)?;
+    let endpoint = Endpoint::from_shared(url.to_owned()).map_err(Fault::internal_pure)?;
     Ok(endpoint
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
@@ -33,7 +33,7 @@ pub fn fault_pure(status: Status) -> Fault {
         Code::InvalidArgument => Fault::Rejected(status.message().to_owned().into()),
         Code::Aborted => Fault::Conflict,
         Code::Unauthenticated => Fault::Unauthenticated,
-        _ => Fault::internal(status),
+        _ => Fault::internal_pure(status),
     }
 }
 
@@ -74,14 +74,14 @@ macro_rules! transfer {
         impl Transfer<wire::$records> for RemoteTransfer {
             async fn export(&self, user_id: i32) -> Result<wire::$records, Fault> {
                 let mut client = wire::$module::$client::new(self.channel.clone())
-                    .max_decoding_message_size(message_bytes_max());
+                    .max_decoding_message_size(message_bytes_max_pure());
                 let reply = client.export(wire::UserRequest { user_id }).await;
                 Ok(reply.map_err(fault_pure)?.into_inner())
             }
 
             async fn import(&self, records: wire::$records) -> Result<(), Fault> {
                 let mut client = wire::$module::$client::new(self.channel.clone())
-                    .max_encoding_message_size(message_bytes_max());
+                    .max_encoding_message_size(message_bytes_max_pure());
                 client.import(records).await.map_err(fault_pure)?;
                 Ok(())
             }

@@ -374,7 +374,7 @@ async fn import(
         None => Ok(Reply::Imported(false, 0)),
         Some(_) if !outcome.is_success => {
             assert!(outcome.message.contains("may or may not have been saved"));
-            Err(Fault::internal(outcome.message))
+            Err(Fault::internal_pure(outcome.message))
         }
         Some(stats) => Ok(Reply::Imported(true, stats.warnings.len())),
     }

@@ -13,11 +13,11 @@ pub enum Fault {
 }
 
 impl Fault {
-    pub const fn rejected(message: &'static str) -> Self {
+    pub const fn rejected_pure(message: &'static str) -> Self {
         Self::Rejected(Cow::Borrowed(message))
     }
 
-    pub fn internal(cause: impl std::fmt::Display) -> Self {
+    pub fn internal_pure(cause: impl std::fmt::Display) -> Self {
         Self::Internal(cause.to_string())
     }
 }

@@ -96,7 +96,9 @@ impl Timezones {
         let fetched = self.source.timezone(user_id).await?;
         assert!(fetched.user_id == user_id);
         let Some(timezone) = parse_timezone_pure(&fetched.timezone) else {
-            return Err(Fault::internal("identity returned an unknown timezone"));
+            return Err(Fault::internal_pure(
+                "identity returned an unknown timezone",
+            ));
         };
         self.cache.apply(&[fetched]);
         Ok(today_pure(now, timezone))

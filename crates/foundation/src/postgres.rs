@@ -46,7 +46,7 @@ impl Database {
     pub fn new(url: &str, connections_max: u32) -> Result<Self, Fault> {
         assert!(connections_max > 0);
         let options = PgConnectOptions::from_str(url)
-            .map_err(Fault::internal)?
+            .map_err(Fault::internal_pure)?
             .options([
                 ("lock_timeout", LOCK_TIMEOUT),
                 ("statement_timeout", STATEMENT_TIMEOUT),
@@ -70,7 +70,7 @@ impl Database {
     }
 
     pub async fn migrate(&self, migrator: &sqlx::migrate::Migrator) -> Result<(), Fault> {
-        migrator.run(&self.pool).await.map_err(Fault::internal)
+        migrator.run(&self.pool).await.map_err(Fault::internal_pure)
     }
 
     pub async fn ping(&self) -> bool {
@@ -137,7 +137,7 @@ pub fn database_fault_pure(error: sqlx::Error) -> Fault {
     let code = error.as_database_error().and_then(|cause| cause.code());
     match code.as_deref() {
         Some("40001" | "40P01" | "23505" | "23503" | "55P03") => Fault::Conflict,
-        _ => Fault::internal(error),
+        _ => Fault::internal_pure(error),
     }
 }
 

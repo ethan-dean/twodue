@@ -8,16 +8,17 @@ async fn up(environment: &Environment) -> Result<(), String> {
     if environment.is_running("postgres") {
         return Err("already running, stop it with down".to_owned());
     }
-    for name in ["postgres", "nats", "logs", "pids"] {
-        let _ = std::fs::remove_dir_all(environment.directory.join(name));
-    }
+    environment.clear();
     let started = environment.start().await;
     if started.is_err() {
         environment.stop();
         return started;
     }
-    println!("GraphQL {}/graphql, WebSocket path /ws", environment.url(0));
-    println!("Email   {}/emails?to=", environment.mailbox_url());
+    println!(
+        "GraphQL {}/graphql, WebSocket path /ws",
+        environment.url_pure(0)
+    );
+    println!("Email   {}/emails?to=", environment.mailbox_url_pure());
     Ok(())
 }
 

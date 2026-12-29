@@ -3,7 +3,7 @@ use futures::channel::oneshot;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use crate::engine::world::{Group, Link, World, lost};
+use crate::engine::world::{Group, Link, World, lost_pure};
 
 type Slot<Instance> = Option<(Group, Arc<Instance>)>;
 
@@ -61,10 +61,10 @@ impl<Instance: Send + Sync + 'static> Slots<Instance> {
     {
         world.pause().await;
         if world.is_cut(self.link) || world.fails("request lost", |rates| rates.request_lost) {
-            return Err(lost("the request was lost"));
+            return Err(lost_pure("the request was lost"));
         }
         let Some((group, instance)) = self.choose(world) else {
-            return Err(lost("no instance is running"));
+            return Err(lost_pure("no instance is running"));
         };
         let (sender, receiver) = oneshot::channel();
         let work = work(instance);
@@ -73,11 +73,11 @@ impl<Instance: Send + Sync + 'static> Slots<Instance> {
         });
         let Ok(reply) = receiver.await else {
             world.record(|| "a request died with its instance".to_owned());
-            return Err(lost("the instance crashed"));
+            return Err(lost_pure("the instance crashed"));
         };
         world.pause().await;
         if world.fails("reply lost", |rates| rates.reply_lost) {
-            return Err(lost("the reply was lost"));
+            return Err(lost_pure("the reply was lost"));
         }
         reply
     }

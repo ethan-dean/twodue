@@ -60,13 +60,13 @@ impl std::io::Write for ByteCounter {
 
 pub fn check_bounds_pure(data: &Value) -> Result<(), Fault> {
     let mut counter = ByteCounter::default();
-    serde_json::to_writer(&mut counter, data).map_err(Fault::internal)?;
+    serde_json::to_writer(&mut counter, data).map_err(Fault::internal_pure)?;
     if counter.count > IMPORT_BYTES_MAX {
-        return Err(Fault::rejected(messages::IMPORT_TOO_LARGE));
+        return Err(Fault::rejected_pure(messages::IMPORT_TOO_LARGE));
     }
     let records_max = usize::try_from(IMPORT_RECORDS_MAX).expect("limit fits in usize");
     if count_elements_pure(data) > records_max {
-        return Err(Fault::rejected(messages::IMPORT_TOO_MANY));
+        return Err(Fault::rejected_pure(messages::IMPORT_TOO_MANY));
     }
     Ok(())
 }

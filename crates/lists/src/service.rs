@@ -20,8 +20,10 @@ pub struct ListsService {
 
 async fn owned_list(transaction: Transaction<'_>, user_id: i32, id: i32) -> Result<List, Fault> {
     match transaction.list(id).await? {
-        None => Err(Fault::rejected(messages::LIST_NOT_FOUND)),
-        Some(list) if list.user_id != user_id => Err(Fault::rejected(messages::LIST_NOT_OWNED)),
+        None => Err(Fault::rejected_pure(messages::LIST_NOT_FOUND)),
+        Some(list) if list.user_id != user_id => {
+            Err(Fault::rejected_pure(messages::LIST_NOT_OWNED))
+        }
         Some(list) => Ok(list),
     }
 }
@@ -34,9 +36,9 @@ async fn located_items(
 ) -> Result<(Vec<Item>, usize), Fault> {
     owned_list(transaction, user_id, list_id).await?;
     match transaction.item(id).await? {
-        None => return Err(Fault::rejected(messages::ITEM_NOT_FOUND)),
+        None => return Err(Fault::rejected_pure(messages::ITEM_NOT_FOUND)),
         Some(item) if item.list_id != list_id => {
-            return Err(Fault::rejected(messages::ITEM_NOT_IN_LIST));
+            return Err(Fault::rejected_pure(messages::ITEM_NOT_IN_LIST));
         }
         Some(_) => {}
     }
@@ -64,7 +66,7 @@ async fn check_name_free(transaction: Transaction<'_>, name: &str) -> Result<(),
         .iter()
         .any(|list| list.name == name)
     {
-        return Err(Fault::rejected(messages::LIST_NAME_TAKEN));
+        return Err(Fault::rejected_pure(messages::LIST_NAME_TAKEN));
     }
     Ok(())
 }

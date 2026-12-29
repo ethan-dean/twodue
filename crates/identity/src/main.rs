@@ -31,17 +31,17 @@ struct IdentitySettings {
 }
 
 impl IdentitySettings {
-    fn read(settings: &Settings) -> Result<Self, SettingError> {
+    fn read_pure(settings: &Settings) -> Result<Self, SettingError> {
         let web = ["http", "https"];
         Ok(Self {
-            signing_key_file: settings.text("IDENTITY_SIGNING_KEY_FILE")?,
-            resend_url: settings.url("RESEND_URL", &web)?,
-            resend_key: settings.text("RESEND_API_KEY")?,
-            email_from: settings.text("EMAIL_FROM")?,
-            application_url: settings.url("APP_URL", &web)?,
-            todos_url: settings.url("TODOS_GRPC_URL", &["http"])?,
-            lists_url: settings.url("LISTS_GRPC_URL", &["http"])?,
-            routines_url: settings.url("ROUTINES_GRPC_URL", &["http"])?,
+            signing_key_file: settings.text_pure("IDENTITY_SIGNING_KEY_FILE")?,
+            resend_url: settings.url_pure("RESEND_URL", &web)?,
+            resend_key: settings.text_pure("RESEND_API_KEY")?,
+            email_from: settings.text_pure("EMAIL_FROM")?,
+            application_url: settings.url_pure("APP_URL", &web)?,
+            todos_url: settings.url_pure("TODOS_GRPC_URL", &["http"])?,
+            lists_url: settings.url_pure("LISTS_GRPC_URL", &["http"])?,
+            routines_url: settings.url_pure("ROUTINES_GRPC_URL", &["http"])?,
         })
     }
 }
@@ -75,11 +75,11 @@ async fn snapshot_loop(service: Arc<IdentityService>, broadcast: Broadcast) {
 #[tokio::main]
 async fn main() {
     let settings = Settings::from_environment();
-    let common = exit_on_error(NAME, Common::read(&settings, "IDENTITY"));
-    let own = exit_on_error(NAME, IdentitySettings::read(&settings));
+    let common = exit_on_error(NAME, Common::read_pure(&settings, "IDENTITY"));
+    let own = exit_on_error(NAME, IdentitySettings::read_pure(&settings));
     telemetry::install(common.debug);
     let signer = exit_on_error(NAME, RsaSigner::from_file(&own.signing_key_file));
-    let public_keys = exit_on_error(NAME, signer.public_keys());
+    let public_keys = exit_on_error(NAME, signer.public_keys_pure());
     let mailer = ResendMailer::new(&own.resend_url, own.resend_key, own.email_from);
     let database = Database::new(&common.database_url, common.database_connections_max);
     let database = exit_on_error(NAME, database);

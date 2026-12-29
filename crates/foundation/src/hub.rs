@@ -54,7 +54,7 @@ impl<Event: Clone> Hub<Event> {
             || count_user >= SUBSCRIPTIONS_PER_USER_MAX
             || registry.subscription_count >= SUBSCRIPTIONS_MAX
         {
-            return Err(Fault::rejected(TOO_MANY_SUBSCRIPTIONS));
+            return Err(Fault::rejected_pure(TOO_MANY_SUBSCRIPTIONS));
         }
         let capacity = usize::try_from(SUBSCRIPTION_EVENTS_MAX).expect("limit fits in usize");
         let (sender, receiver) = mpsc::channel(capacity);

@@ -49,14 +49,14 @@ impl Tables for TodosTables {
 }
 
 impl TodosTables {
-    fn of_user(&self, user_id: i32) -> impl Iterator<Item = &Todo> {
+    fn of_user_pure(&self, user_id: i32) -> impl Iterator<Item = &Todo> {
         self.todos
             .values()
             .filter(move |(owner, _)| *owner == user_id)
             .map(|(_, todo)| todo)
     }
 
-    fn owns(&self, user_id: i32, recurring_todo_id: i32) -> bool {
+    fn owns_pure(&self, user_id: i32, recurring_todo_id: i32) -> bool {
         self.recurring
             .get(&recurring_todo_id)
             .is_some_and(|(owner, _)| *owner == user_id)
@@ -93,7 +93,7 @@ impl UserTransaction {
         let user_id = self.user_id;
         let query = |tables: &TodosTables| {
             tables
-                .of_user(user_id)
+                .of_user_pure(user_id)
                 .filter(|todo| keep(todo))
                 .cloned()
                 .collect()
@@ -208,7 +208,7 @@ impl TodosTransaction for UserTransaction {
         let query = |tables: &TodosTables| {
             let skips = tables.skips.iter();
             skips
-                .filter(|skip| tables.owns(user_id, skip.recurring_todo_id))
+                .filter(|skip| tables.owns_pure(user_id, skip.recurring_todo_id))
                 .copied()
                 .collect()
         };
@@ -259,7 +259,7 @@ impl TodosTransaction for UserTransaction {
             assert!(
                 skips
                     .iter()
-                    .all(|skip| tables.owns(user_id, skip.recurring_todo_id))
+                    .all(|skip| tables.owns_pure(user_id, skip.recurring_todo_id))
             );
             tables.skips.extend(skips.iter().copied());
         };

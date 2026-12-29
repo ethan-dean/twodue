@@ -63,7 +63,7 @@ pub async fn migrate_when_ready(
         .await
         .is_err()
     {
-        return Err(Fault::internal("the database is not reachable"));
+        return Err(Fault::internal_pure("the database is not reachable"));
     }
     database.migrate(migrator).await
 }
@@ -127,13 +127,13 @@ pub async fn serve(service: Service) -> Result<(), Fault> {
     let http = with_health(service.http, service.database.clone());
     let listener = TcpListener::bind(service.http_address)
         .await
-        .map_err(Fault::internal)?;
+        .map_err(Fault::internal_pure)?;
     let (stop_sender, stop) = watch::channel(false);
     let mut servers: JoinSet<Result<(), Fault>> = JoinSet::new();
     let http_stop = wait_for_stop(stop.clone());
     servers.spawn(async move {
         let server = axum::serve(listener, http).with_graceful_shutdown(http_stop);
-        server.await.map_err(Fault::internal)
+        server.await.map_err(Fault::internal_pure)
     });
     let grpc_stop = wait_for_stop(stop);
     servers.spawn(async move {
@@ -143,7 +143,7 @@ pub async fn serve(service: Service) -> Result<(), Fault> {
             .add_routes(service.grpc)
             .serve_with_shutdown(service.grpc_address, grpc_stop)
             .await
-            .map_err(Fault::internal)
+            .map_err(Fault::internal_pure)
     });
     let mut loops = JoinSet::new();
     for background in service.loops {
@@ -161,7 +161,7 @@ pub async fn serve(service: Service) -> Result<(), Fault> {
     let _ = tokio::time::timeout(SHUTDOWN_TIMEOUT, service.database.close()).await;
     match failure {
         None => Ok(()),
-        Some(result) => Err(Fault::internal(format!(
+        Some(result) => Err(Fault::internal_pure(format!(
             "{} stopped: {result:?}",
             service.name
         ))),
@@ -178,16 +178,16 @@ pub struct Common {
 }
 
 impl Common {
-    pub fn read(settings: &Settings, prefix: &str) -> Result<Self, SettingError> {
+    pub fn read_pure(settings: &Settings, prefix: &str) -> Result<Self, SettingError> {
         assert!(!prefix.is_empty());
         let schemes = ["postgres", "postgresql"];
         Ok(Self {
-            http_address: settings.address(&format!("{prefix}_HTTP_ADDRESS"))?,
-            grpc_address: settings.address(&format!("{prefix}_GRPC_ADDRESS"))?,
-            database_url: settings.url(&format!("{prefix}_DATABASE_URL"), &schemes)?,
-            database_connections_max: settings.count("DATABASE_CONNECTIONS_MAX", 2, 100)?,
-            nats_url: settings.url("NATS_URL", &["nats"])?,
-            debug: settings.flag("DEBUG")?,
+            http_address: settings.address_pure(&format!("{prefix}_HTTP_ADDRESS"))?,
+            grpc_address: settings.address_pure(&format!("{prefix}_GRPC_ADDRESS"))?,
+            database_url: settings.url_pure(&format!("{prefix}_DATABASE_URL"), &schemes)?,
+            database_connections_max: settings.count_pure("DATABASE_CONNECTIONS_MAX", 2, 100)?,
+            nats_url: settings.url_pure("NATS_URL", &["nats"])?,
+            debug: settings.flag_pure("DEBUG")?,
         })
     }
 }

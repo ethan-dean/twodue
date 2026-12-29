@@ -19,7 +19,7 @@ arc-swap = "1.9"
 argon2 = "0.6"
 async-graphql = "7.2"
 async-graphql-axum = "7.2"
-async-nats = { version = "0.53", default-features = false, features = ["jetstream", "ring"] }
+async-nats = { version = "0.53", default-features = false, features = ["chrono", "jetstream", "ring"] }
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
@@ -67,4 +67,3 @@ opt-level = 2
 [profile.release]
 panic = "abort"
 strip = true
-lto = "thin"

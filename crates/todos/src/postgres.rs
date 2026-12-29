@@ -412,7 +412,7 @@ impl TodosTransaction for PostgresTransaction {
 
     async fn emit(&mut self, events: Vec<TodoEvent>) -> Result<(), Fault> {
         let payloads: Result<Vec<String>, _> = events.iter().map(serde_json::to_string).collect();
-        let payloads = payloads.map_err(Fault::internal)?;
+        let payloads = payloads.map_err(Fault::internal_pure)?;
         append_events(&mut self.transaction, self.user_id, &payloads).await
     }
 

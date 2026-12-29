@@ -9,7 +9,7 @@ use identity::ports::{Mailer, Passwords, Signer};
 use std::sync::{Arc, Mutex};
 
 use crate::cluster::Instances;
-use crate::engine::world::{World, lost};
+use crate::engine::world::{World, lost_pure};
 use crate::models::account::hashed_pure;
 
 #[derive(Clone, Debug)]
@@ -61,7 +61,7 @@ impl Mailer for SimulatedMailer {
             .world
             .fails("email refused", |rates| rates.email_failed)
         {
-            return Err(lost("the email was refused"));
+            return Err(lost_pure("the email was refused"));
         }
         self.mails
             .lock()
@@ -72,7 +72,7 @@ impl Mailer for SimulatedMailer {
             .world
             .fails("email reply lost", |rates| rates.reply_lost)
         {
-            return Err(lost("the email reply was lost"));
+            return Err(lost_pure("the email reply was lost"));
         }
         Ok(())
     }

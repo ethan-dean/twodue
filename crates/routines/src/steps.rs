@@ -67,7 +67,7 @@ pub fn reorder_pure(steps: Vec<Step>, from: usize, position: i32) -> Result<Vec<
 
 pub fn check_notes_pure(notes: Option<&str>) -> Result<(), Fault> {
     if notes.is_some_and(|notes| is_too_long_pure(notes, messages::NOTES_CHARACTERS_MAX)) {
-        return Err(Fault::rejected(messages::NOTES_TOO_LONG));
+        return Err(Fault::rejected_pure(messages::NOTES_TOO_LONG));
     }
     Ok(())
 }
@@ -83,10 +83,10 @@ pub fn schedules_pure(
     let mut days = BTreeSet::new();
     for (day_of_week, _) in entries {
         if !(0..=6).contains(day_of_week) {
-            return Err(Fault::rejected(messages::DAY_INVALID));
+            return Err(Fault::rejected_pure(messages::DAY_INVALID));
         }
         if !days.insert(*day_of_week) {
-            return Err(Fault::rejected(messages::DAY_REPEATED));
+            return Err(Fault::rejected_pure(messages::DAY_REPEATED));
         }
     }
     let schedule = |(day_of_week, prompt_time): &(i32, Option<NaiveTime>)| Schedule {
@@ -113,5 +113,5 @@ pub fn action_pure(action: &str) -> Result<StepStatus, Fault> {
     if action.eq_ignore_ascii_case("skip") {
         return Ok(StepStatus::Skipped);
     }
-    Err(Fault::rejected(messages::ACTION_INVALID))
+    Err(Fault::rejected_pure(messages::ACTION_INVALID))
 }

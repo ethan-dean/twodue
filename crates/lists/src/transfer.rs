@@ -14,7 +14,7 @@ use crate::model::Item;
 use crate::service::ListsService;
 
 fn instant_pure(text: &str) -> Result<DateTime<Utc>, Fault> {
-    let parsed = DateTime::parse_from_rfc3339(text).map_err(Fault::internal)?;
+    let parsed = DateTime::parse_from_rfc3339(text).map_err(Fault::internal_pure)?;
     Ok(parsed.with_timezone(&Utc))
 }
 

@@ -1,4 +1,4 @@
-use contracts::message_bytes_max;
+use contracts::message_bytes_max_pure;
 use contracts::remote::{RemoteTimezones, channel};
 use contracts::wire::todos_transfer_server::TodosTransferServer;
 use foundation::delivery::{deliver_events, deliver_timezones};
@@ -21,8 +21,8 @@ const NAME: &str = "todos";
 #[tokio::main]
 async fn main() {
     let settings = Settings::from_environment();
-    let common = exit_on_error(NAME, Common::read(&settings, "TODOS"));
-    let identity_url = exit_on_error(NAME, settings.url("IDENTITY_GRPC_URL", &["http"]));
+    let common = exit_on_error(NAME, Common::read_pure(&settings, "TODOS"));
+    let identity_url = exit_on_error(NAME, settings.url_pure("IDENTITY_GRPC_URL", &["http"]));
     telemetry::install(common.debug);
     let database = Database::new(&common.database_url, common.database_connections_max);
     let database = exit_on_error(NAME, database);
@@ -49,8 +49,8 @@ async fn main() {
         .data(Arc::clone(&hub))
         .finish();
     let transfer = TodosTransferServer::new(TransferServer { service })
-        .max_decoding_message_size(message_bytes_max())
-        .max_encoding_message_size(message_bytes_max());
+        .max_decoding_message_size(message_bytes_max_pure())
+        .max_encoding_message_size(message_bytes_max_pure());
     let deltas = EventStream::new(client.clone(), "identity");
     let delta_cache = Arc::clone(&cache);
     let snapshots = Broadcast {

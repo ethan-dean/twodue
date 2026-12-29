@@ -1,6 +1,6 @@
 use async_graphql::{Context, Enum, Object, Result, SimpleObject, Subscription};
 use foundation::fault::Fault;
-use foundation::graphql::{DateScalar, DateTimeScalar, caller};
+use foundation::graphql::{DateScalar, DateTimeScalar, context_caller_pure};
 use foundation::hub::Hub;
 use futures::{Stream, StreamExt};
 use std::sync::Arc;
@@ -94,14 +94,14 @@ const fn instance_pure(recurring_todo_id: i32, date: DateScalar) -> Instance {
     }
 }
 
-fn service<'context>(context: &Context<'context>) -> &'context TodosService {
+fn service_pure<'context>(context: &Context<'context>) -> &'context TodosService {
     context.data_unchecked::<Arc<TodosService>>()
 }
 
 #[async_graphql::ComplexObject]
 impl User {
     async fn last_rollover_date(&self, context: &Context<'_>) -> Result<Option<DateTimeScalar>> {
-        Ok(service(context)
+        Ok(service_pure(context)
             .last_rollover(self.id)
             .await?
             .map(DateTimeScalar))
@@ -113,7 +113,7 @@ impl Query {
     #[graphql(entity)]
     async fn find_user_by_id(&self, id: i32) -> Result<User> {
         if id <= 0 {
-            return Err(Fault::internal("a user reference is not positive").into());
+            return Err(Fault::internal_pure("a user reference is not positive").into());
         }
         Ok(User { id })
     }
@@ -125,10 +125,10 @@ impl Query {
         start_date: Option<DateScalar>,
         end_date: Option<DateScalar>,
     ) -> Result<Vec<Todo>> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let day = |scalar: Option<DateScalar>| scalar.map(|scalar| scalar.0);
         let dates = dates_pure(day(date), day(start_date), day(end_date))?;
-        let todos = service(context).todos(user_id, dates).await?;
+        let todos = service_pure(context).todos(user_id, dates).await?;
         Ok(todos.into_iter().map(todo_pure).collect())
     }
 }
@@ -142,17 +142,17 @@ impl Mutation {
         assigned_date: DateScalar,
         position: Option<i32>,
     ) -> Result<Todo> {
-        let user_id = caller(context)?;
-        let todo = service(context)
+        let user_id = context_caller_pure(context)?;
+        let todo = service_pure(context)
             .create(user_id, text, assigned_date.0, position)
             .await?;
         Ok(todo_pure(todo))
     }
 
     async fn update_todo_text(&self, context: &Context<'_>, id: i32, text: String) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(todo_pure(
-            service(context).update_text(user_id, id, text).await?,
+            service_pure(context).update_text(user_id, id, text).await?,
         ))
     }
 
@@ -162,9 +162,9 @@ impl Mutation {
         id: i32,
         position: i32,
     ) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(todo_pure(
-            service(context)
+            service_pure(context)
                 .update_position(user_id, id, position)
                 .await?,
         ))
@@ -176,23 +176,29 @@ impl Mutation {
         id: i32,
         to_date: DateScalar,
     ) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(todo_pure(
-            service(context).update_date(user_id, id, to_date.0).await?,
+            service_pure(context)
+                .update_date(user_id, id, to_date.0)
+                .await?,
         ))
     }
 
     async fn complete_todo(&self, context: &Context<'_>, id: i32) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(todo_pure(
-            service(context).set_completed(user_id, id, true).await?,
+            service_pure(context)
+                .set_completed(user_id, id, true)
+                .await?,
         ))
     }
 
     async fn uncomplete_todo(&self, context: &Context<'_>, id: i32) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(todo_pure(
-            service(context).set_completed(user_id, id, false).await?,
+            service_pure(context)
+                .set_completed(user_id, id, false)
+                .await?,
         ))
     }
 
@@ -202,8 +208,8 @@ impl Mutation {
         id: i32,
         delete_all_future: Option<bool>,
     ) -> Result<MessageResult> {
-        let user_id = caller(context)?;
-        service(context)
+        let user_id = context_caller_pure(context)?;
+        service_pure(context)
             .delete(user_id, id, delete_all_future == Some(true))
             .await?;
         Ok(MessageResult {
@@ -217,10 +223,10 @@ impl Mutation {
         recurring_todo_id: i32,
         instance_date: DateScalar,
     ) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         Ok(todo_pure(
-            service(context)
+            service_pure(context)
                 .complete_instance(user_id, instance)
                 .await?,
         ))
@@ -233,10 +239,10 @@ impl Mutation {
         instance_date: DateScalar,
         text: String,
     ) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         Ok(todo_pure(
-            service(context)
+            service_pure(context)
                 .update_instance_text(user_id, instance, text)
                 .await?,
         ))
@@ -249,9 +255,9 @@ impl Mutation {
         instance_date: DateScalar,
         position: i32,
     ) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
-        let todo = service(context)
+        let todo = service_pure(context)
             .update_instance_position(user_id, instance, position)
             .await?;
         Ok(todo_pure(todo))
@@ -264,9 +270,9 @@ impl Mutation {
         instance_date: DateScalar,
         to_date: DateScalar,
     ) -> Result<Todo> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
-        let todo = service(context)
+        let todo = service_pure(context)
             .update_instance_date(user_id, instance, to_date.0)
             .await?;
         Ok(todo_pure(todo))
@@ -279,10 +285,10 @@ impl Mutation {
         instance_date: DateScalar,
         delete_all_future: Option<bool>,
     ) -> Result<MessageResult> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         let all_future = delete_all_future == Some(true);
-        service(context)
+        service_pure(context)
             .delete_instance(user_id, instance, all_future)
             .await?;
         Ok(MessageResult {
@@ -297,7 +303,7 @@ impl Subscription {
         &self,
         context: &Context<'_>,
     ) -> Result<impl Stream<Item = TodoEvent> + use<>> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         let hub = context.data_unchecked::<Arc<Hub<Change>>>();
         Ok(hub.subscribe(user_id)?.map(event_pure))
     }

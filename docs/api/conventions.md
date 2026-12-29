@@ -30,7 +30,7 @@ Invalid input returns `BAD_REQUEST` with a message naming the problem.
 
 The message for `UNAUTHENTICATED` is `Authentication required`. A subscription without a valid token receives it as a `next` message holding the error, followed by `complete`; the socket stays open.
 
-The router itself rejects malformed or oversized operations before any service sees them, with its own codes, for example `PAYLOAD_TOO_LARGE_CONTENT_LENGTH` over 12 MB. Clients treat any other code like `BAD_REQUEST`.
+The router itself rejects malformed or oversized operations before any service sees them, with its own codes, for example `PAYLOAD_TOO_LARGE_CONTENT_LENGTH` over 12 MB, where it may also close the connection while the client is still sending. `SUBREQUEST_HTTP_ERROR` means a service is down. Clients treat any other code like `BAD_REQUEST`.
 
 ## Events
 Each subscription delivers `{ type, data, timestamp }`, the shape of today's WebSocket message. Clients refetch; events carry no records. Events are sent only after commit.
@@ -83,5 +83,6 @@ Exceeding a limit returns `BAD_REQUEST`. Lengths are in characters.
 | analytics and history range | 366 days | `Date range must be at most 366 days` |
 | import request | 10 MB | `Import must be at most 10 MB` |
 | import records | 100000 | `Import must be at most 100000 records` |
+| open subscriptions per user | 32 of each kind | `Too many open subscriptions` |
 
 A range whose end is before its start returns `End date must not be before start date`.

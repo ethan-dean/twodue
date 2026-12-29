@@ -265,7 +265,7 @@ impl IdentityTransaction for PostgresTransaction {
 
     async fn emit_timezone(&mut self, timezone: UserTimezone) -> Result<(), Fault> {
         let user_id = timezone.user_id;
-        let payload = serde_json::to_string(&[timezone]).map_err(Fault::internal)?;
+        let payload = serde_json::to_string(&[timezone]).map_err(Fault::internal_pure)?;
         append_events(&mut self.transaction, user_id, &[payload]).await
     }
 

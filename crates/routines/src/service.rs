@@ -36,9 +36,9 @@ async fn owned_routine(
     id: i32,
 ) -> Result<Routine, Fault> {
     match transaction.routine(id).await? {
-        None => Err(Fault::rejected(messages::ROUTINE_NOT_FOUND)),
+        None => Err(Fault::rejected_pure(messages::ROUTINE_NOT_FOUND)),
         Some(routine) if routine.user_id != user_id => {
-            Err(Fault::rejected(messages::ROUTINE_NOT_OWNED))
+            Err(Fault::rejected_pure(messages::ROUTINE_NOT_OWNED))
         }
         Some(routine) => Ok(routine),
     }
@@ -50,9 +50,9 @@ async fn owned_execution(
     id: i32,
 ) -> Result<Execution, Fault> {
     match transaction.execution(id).await? {
-        None => Err(Fault::rejected(messages::EXECUTION_NOT_FOUND)),
+        None => Err(Fault::rejected_pure(messages::EXECUTION_NOT_FOUND)),
         Some(execution) if execution.user_id != user_id => {
-            Err(Fault::rejected(messages::EXECUTION_NOT_OWNED))
+            Err(Fault::rejected_pure(messages::EXECUTION_NOT_OWNED))
         }
         Some(execution) => Ok(execution),
     }
@@ -66,9 +66,9 @@ async fn located_steps(
 ) -> Result<(Vec<Step>, usize), Fault> {
     owned_routine(transaction, user_id, routine_id).await?;
     match transaction.step(step_id).await? {
-        None => return Err(Fault::rejected(messages::STEP_NOT_FOUND)),
+        None => return Err(Fault::rejected_pure(messages::STEP_NOT_FOUND)),
         Some(step) if step.routine_id != routine_id => {
-            return Err(Fault::rejected(messages::STEP_NOT_IN_ROUTINE));
+            return Err(Fault::rejected_pure(messages::STEP_NOT_IN_ROUTINE));
         }
         Some(_) => {}
     }
@@ -96,7 +96,7 @@ async fn check_name_free(transaction: Transaction<'_>, name: &str) -> Result<(),
         .iter()
         .any(|routine| routine.name == name)
     {
-        return Err(Fault::rejected(messages::ROUTINE_NAME_TAKEN));
+        return Err(Fault::rejected_pure(messages::ROUTINE_NAME_TAKEN));
     }
     Ok(())
 }
@@ -505,7 +505,7 @@ impl RoutinesService {
         let mut transaction = self.store.write(user_id).await?;
         let routine = owned_routine(transaction.as_mut(), user_id, routine_id).await?;
         if transaction.completed_on(today).await?.contains(&routine_id) {
-            return Err(Fault::rejected(messages::COMPLETED_TODAY));
+            return Err(Fault::rejected_pure(messages::COMPLETED_TODAY));
         }
         let now = self.clock.now();
         if let Some(active) = transaction.active_execution(routine_id).await? {
@@ -550,17 +550,17 @@ impl RoutinesService {
         action: &str,
     ) -> Result<StepResult, Fault> {
         if is_blank_pure(action) {
-            return Err(Fault::rejected(messages::ACTION_REQUIRED));
+            return Err(Fault::rejected_pure(messages::ACTION_REQUIRED));
         }
         let mut transaction = self.store.write(user_id).await?;
         let execution = owned_execution(transaction.as_mut(), user_id, execution_id).await?;
         if execution.status != ExecutionStatus::InProgress {
-            return Err(Fault::rejected(messages::EXECUTION_LOCKED));
+            return Err(Fault::rejected_pure(messages::EXECUTION_LOCKED));
         }
         let completions = transaction.step_completions(vec![execution_id]).await?;
         let completion = completions.into_iter().find(|item| item.step_id == step_id);
         let Some(completion) = completion else {
-            return Err(Fault::rejected(messages::STEP_COMPLETION_NOT_FOUND));
+            return Err(Fault::rejected_pure(messages::STEP_COMPLETION_NOT_FOUND));
         };
         let status = action_pure(action)?;
         let completed_at = Some(self.clock.now());
@@ -592,7 +592,7 @@ impl RoutinesService {
         let mut transaction = self.store.write(user_id).await?;
         let execution = owned_execution(transaction.as_mut(), user_id, execution_id).await?;
         if execution.status != ExecutionStatus::InProgress {
-            return Err(Fault::rejected(messages::EXECUTION_FINISHED));
+            return Err(Fault::rejected_pure(messages::EXECUTION_FINISHED));
         }
         let execution = finished_pure(execution, status, self.clock.now());
         transaction.finish_execution(execution).await?;

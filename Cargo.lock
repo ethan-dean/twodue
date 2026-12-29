@@ -191,6 +191,7 @@ checksum = "486635b3139935dcea5b88d219c5998aefa3c5b99e9a204312b93ac3aa10b30f"
 dependencies = [
  "base64 0.22.1",
  "bytes",
+ "chrono",
  "futures-util",
  "memchr",
  "pin-project",
@@ -934,6 +935,23 @@ dependencies = [
 [[package]]
 name = "end_to_end"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "foundation",
+ "futures",
+ "identity",
+ "jsonwebtoken",
+ "lists",
+ "reqwest",
+ "routines",
+ "serde_json",
+ "sha2",
+ "todos",
+ "tokio",
+ "tokio-tungstenite",
+ "workbench",
+]
 
 [[package]]
 name = "equivalent"

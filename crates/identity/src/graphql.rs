@@ -1,6 +1,6 @@
 use async_graphql::{Context, Enum, Json, Object, Result, SimpleObject};
 use foundation::fault::Fault;
-use foundation::graphql::{DateScalar, DateTimeScalar, caller};
+use foundation::graphql::{DateScalar, DateTimeScalar, context_caller_pure};
 use std::sync::Arc;
 
 use crate::export::ExportFile;
@@ -106,7 +106,7 @@ fn message_pure(message: &str) -> MessageResult {
     }
 }
 
-fn service<'context>(context: &Context<'context>) -> &'context IdentityService {
+fn service_pure<'context>(context: &Context<'context>) -> &'context IdentityService {
     context.data_unchecked::<Arc<IdentityService>>()
 }
 
@@ -114,27 +114,39 @@ fn service<'context>(context: &Context<'context>) -> &'context IdentityService {
 impl Query {
     #[graphql(entity)]
     async fn find_user_by_id(&self, context: &Context<'_>, id: i32) -> Result<User> {
-        if caller(context)? != id {
+        if context_caller_pure(context)? != id {
             return Err(Fault::Unauthenticated.into());
         }
-        Ok(user_pure(service(context).user(id).await?))
+        Ok(user_pure(service_pure(context).user(id).await?))
     }
 
     async fn me(&self, context: &Context<'_>) -> Result<User> {
-        Ok(user_pure(service(context).user(caller(context)?).await?))
+        Ok(user_pure(
+            service_pure(context)
+                .user(context_caller_pure(context)?)
+                .await?,
+        ))
     }
 
     async fn current_date(&self, context: &Context<'_>) -> Result<DateScalar> {
-        Ok(DateScalar(service(context).today(caller(context)?).await?))
+        Ok(DateScalar(
+            service_pure(context)
+                .today(context_caller_pure(context)?)
+                .await?,
+        ))
     }
 
     async fn timezones(&self, context: &Context<'_>) -> Result<Vec<String>> {
-        caller(context)?;
+        context_caller_pure(context)?;
         Ok(timezone_names_pure())
     }
 
     async fn export_data(&self, context: &Context<'_>) -> Result<Json<ExportFile>> {
-        Ok(Json(service(context).export(caller(context)?).await?))
+        Ok(Json(
+            service_pure(context)
+                .export(context_caller_pure(context)?)
+                .await?,
+        ))
     }
 }
 
@@ -147,7 +159,9 @@ impl Mutation {
         password: String,
         timezone: Option<String>,
     ) -> Result<RegistrationPayload> {
-        let email = service(context).register(email, password, timezone).await?;
+        let email = service_pure(context)
+            .register(email, password, timezone)
+            .await?;
         Ok(RegistrationPayload {
             message: messages::REGISTERED.to_owned(),
             email,
@@ -160,7 +174,7 @@ impl Mutation {
         email: String,
         password: String,
     ) -> Result<AuthPayload> {
-        let login = service(context).login(email, password).await?;
+        let login = service_pure(context).login(email, password).await?;
         Ok(AuthPayload {
             token: login.token,
             user: user_pure(login.user),
@@ -172,7 +186,7 @@ impl Mutation {
         context: &Context<'_>,
         email: String,
     ) -> Result<MessageResult> {
-        service(context).request_reset(&email).await?;
+        service_pure(context).request_reset(&email).await?;
         Ok(message_pure(messages::RESET_REQUESTED))
     }
 
@@ -182,21 +196,23 @@ impl Mutation {
         token: String,
         new_password: String,
     ) -> Result<MessageResult> {
-        service(context)
+        service_pure(context)
             .reset_password(&token, new_password)
             .await?;
         Ok(message_pure(messages::PASSWORD_RESET))
     }
 
     async fn verify_email(&self, context: &Context<'_>, token: String) -> Result<MessageResult> {
-        service(context).verify_email(&token).await?;
+        service_pure(context).verify_email(&token).await?;
         Ok(message_pure(messages::EMAIL_VERIFIED))
     }
 
     async fn update_timezone(&self, context: &Context<'_>, timezone: String) -> Result<User> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(user_pure(
-            service(context).update_timezone(user_id, timezone).await?,
+            service_pure(context)
+                .update_timezone(user_id, timezone)
+                .await?,
         ))
     }
 
@@ -205,9 +221,9 @@ impl Mutation {
         context: &Context<'_>,
         accent_color: Option<String>,
     ) -> Result<User> {
-        let user_id = caller(context)?;
+        let user_id = context_caller_pure(context)?;
         Ok(user_pure(
-            service(context)
+            service_pure(context)
                 .update_accent_color(user_id, accent_color)
                 .await?,
         ))
@@ -219,8 +235,8 @@ impl Mutation {
         format: ImportFormat,
         data: Json<serde_json::Value>,
     ) -> Result<ImportResult> {
-        let user_id = caller(context)?;
-        let outcome = service(context)
+        let user_id = context_caller_pure(context)?;
+        let outcome = service_pure(context)
             .import(user_id, format.into(), data.0)
             .await?;
         Ok(outcome_pure(outcome))

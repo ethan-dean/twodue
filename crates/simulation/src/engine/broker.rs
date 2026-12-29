@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::engine::signal::Signal;
-use crate::engine::world::{Link, World, lost};
+use crate::engine::world::{Link, World, lost_pure};
 
 pub const SNAPSHOTS: &str = "snapshots";
 
@@ -83,12 +83,12 @@ impl EventPublisher for SimulatedPublisher {
         if world.is_cut(Link::Nats(self.place))
             || world.fails("publish lost", |rates| rates.request_lost)
         {
-            return Err(lost("NATS did not answer"));
+            return Err(lost_pure("NATS did not answer"));
         }
         self.broker.append(self.service, event);
         world.pause().await;
         if world.fails("publish reply lost", |rates| rates.reply_lost) {
-            return Err(lost("the NATS acknowledgement was lost"));
+            return Err(lost_pure("the NATS acknowledgement was lost"));
         }
         Ok(())
     }
@@ -147,7 +147,7 @@ impl TimezoneBroadcast for SimulatedPublisher {
     async fn send(&self, timezones: &[UserTimezone]) -> Result<(), Fault> {
         self.broker.world.pause().await;
         if self.broker.world.is_cut(Link::Nats(self.place)) {
-            return Err(lost("NATS did not answer"));
+            return Err(lost_pure("NATS did not answer"));
         }
         let payload = serde_json::to_string(timezones).expect("timezones serialize");
         self.broker

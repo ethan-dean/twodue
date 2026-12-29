@@ -1,4 +1,4 @@
-use contracts::message_bytes_max;
+use contracts::message_bytes_max_pure;
 use contracts::wire::lists_transfer_server::ListsTransferServer;
 use foundation::delivery::deliver_events;
 use foundation::hub::Hub;
@@ -18,7 +18,10 @@ const NAME: &str = "lists";
 
 #[tokio::main]
 async fn main() {
-    let common = exit_on_error(NAME, Common::read(&Settings::from_environment(), "LISTS"));
+    let common = exit_on_error(
+        NAME,
+        Common::read_pure(&Settings::from_environment(), "LISTS"),
+    );
     telemetry::install(common.debug);
     let database = Database::new(&common.database_url, common.database_connections_max);
     let database = exit_on_error(NAME, database);
@@ -37,8 +40,8 @@ async fn main() {
         .data(Arc::clone(&hub))
         .finish();
     let transfer = ListsTransferServer::new(TransferServer { service })
-        .max_decoding_message_size(message_bytes_max())
-        .max_encoding_message_size(message_bytes_max());
+        .max_decoding_message_size(message_bytes_max_pure())
+        .max_encoding_message_size(message_bytes_max_pure());
     let delivery_hub = Arc::clone(&hub);
     let service = Service {
         name: NAME,

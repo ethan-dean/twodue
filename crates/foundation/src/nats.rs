@@ -2,7 +2,9 @@ use async_nats::jetstream::consumer::{DeliverPolicy, pull};
 use async_nats::jetstream::message::PublishMessage;
 use async_nats::jetstream::{Context, stream};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use futures::StreamExt;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use crate::fault::Fault;
@@ -33,10 +35,11 @@ pub async fn connect(url: &str) -> Result<async_nats::Client, Fault> {
         })
         .connect(url)
         .await
-        .map_err(Fault::internal)
+        .map_err(Fault::internal_pure)
 }
 
 pub struct EventStream {
+    client: async_nats::Client,
     context: Context,
     service: &'static str,
 }
@@ -44,9 +47,17 @@ pub struct EventStream {
 impl EventStream {
     pub fn new(client: async_nats::Client, service: &'static str) -> Self {
         assert!(!service.is_empty());
-        let mut context = async_nats::jetstream::new(client);
+        let mut context = async_nats::jetstream::new(client.clone());
         context.set_timeout(REQUEST_TIMEOUT);
-        Self { context, service }
+        Self {
+            client,
+            context,
+            service,
+        }
+    }
+
+    fn connects(&self) -> u64 {
+        self.client.statistics().connects.load(Ordering::Relaxed)
     }
 
     async fn stream(&self) -> Result<stream::Stream, Fault> {
@@ -66,24 +77,24 @@ impl EventStream {
         self.context
             .get_or_create_stream(config)
             .await
-            .map_err(Fault::internal)
+            .map_err(Fault::internal_pure)
     }
 
     async fn consume_until_error(
         &self,
+        started_at: DateTime<Utc>,
         sequence_last: &mut Option<u64>,
         handle: EventHandler<'_>,
     ) -> Result<(), Fault> {
         let deliver_policy = match *sequence_last {
-            None => DeliverPolicy::New,
+            None => DeliverPolicy::ByStartTime {
+                start_time: started_at,
+            },
             Some(sequence) => DeliverPolicy::ByStartSequence {
                 start_sequence: sequence + 1,
             },
         };
         let stream = self.stream().await?;
-        if sequence_last.is_none() {
-            *sequence_last = Some(stream.cached_info().state.last_sequence);
-        }
         let config = pull::OrderedConfig {
             filter_subject: subject_pure(self.service),
             deliver_policy,
@@ -92,15 +103,23 @@ impl EventStream {
         let consumer = stream
             .create_consumer(config)
             .await
-            .map_err(Fault::internal)?;
-        let mut messages = consumer.messages().await.map_err(Fault::internal)?;
-        while let Some(message) = messages.next().await {
-            let message = message.map_err(Fault::internal)?;
+            .map_err(Fault::internal_pure)?;
+        let mut messages = consumer.messages().await.map_err(Fault::internal_pure)?;
+        let connects = self.connects();
+        while self.connects() == connects {
+            let next = tokio::select! {
+                next = messages.next() => next,
+                () = SystemClock.sleep(RETRY_DELAY) => continue,
+            };
+            let Some(message) = next else {
+                break;
+            };
+            let message = message.map_err(Fault::internal_pure)?;
             handle(&message.payload);
-            let info = message.info().map_err(Fault::internal)?;
+            let info = message.info().map_err(Fault::internal_pure)?;
             *sequence_last = Some(info.stream_sequence);
         }
-        Err(Fault::internal("the event stream ended"))
+        Err(Fault::internal_pure("the event stream ended"))
     }
 
     async fn sequence_resume(&self, sequence_last: Option<u64>) -> Option<u64> {
@@ -115,9 +134,12 @@ impl EventStream {
 #[async_trait]
 impl EventConsumer for EventStream {
     async fn consume(&self, handle: EventHandler<'_>) {
+        let started_at = SystemClock.now();
         let mut sequence_last = None;
         loop {
-            let result = self.consume_until_error(&mut sequence_last, handle).await;
+            let result = self
+                .consume_until_error(started_at, &mut sequence_last, handle)
+                .await;
             if let Err(fault) = result {
                 tracing::debug!(service = self.service, ?fault, "event consumer restarts");
             }
@@ -140,8 +162,8 @@ impl EventStream {
             .context
             .send_publish(subject_pure(self.service), message)
             .await
-            .map_err(Fault::internal)?;
-        acknowledgement.await.map_err(Fault::internal)?;
+            .map_err(Fault::internal_pure)?;
+        acknowledgement.await.map_err(Fault::internal_pure)?;
         Ok(())
     }
 }
@@ -169,7 +191,7 @@ impl Broadcast {
         self.client
             .publish(self.subject, payload.into())
             .await
-            .map_err(Fault::internal)
+            .map_err(Fault::internal_pure)
     }
 }
 

@@ -51,10 +51,10 @@ pub struct AnalyticsInput {
 
 pub fn range_pure(start: NaiveDate, end: NaiveDate) -> Result<Range, Fault> {
     if end < start {
-        return Err(Fault::rejected(messages::DATES_REVERSED));
+        return Err(Fault::rejected_pure(messages::DATES_REVERSED));
     }
     if end.signed_duration_since(start).num_days() + 1 > RANGE_DAYS_MAX {
-        return Err(Fault::rejected(messages::DATES_TOO_FAR_APART));
+        return Err(Fault::rejected_pure(messages::DATES_TOO_FAR_APART));
     }
     Ok(Range { start, end })
 }

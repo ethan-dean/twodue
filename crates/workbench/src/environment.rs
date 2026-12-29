@@ -83,16 +83,16 @@ impl Environment {
         }
     }
 
-    pub fn url(&self, offset: u16) -> String {
+    pub fn url_pure(&self, offset: u16) -> String {
         assert!(offset < PORT_COUNT);
         format!("http://127.0.0.1:{}", self.port_base + offset)
     }
 
-    pub fn mailbox_url(&self) -> String {
-        self.url(PORT_MAILBOX)
+    pub fn mailbox_url_pure(&self) -> String {
+        self.url_pure(PORT_MAILBOX)
     }
 
-    pub fn database_url(&self, name: &str) -> String {
+    pub fn database_url_pure(&self, name: &str) -> String {
         self.variables[&format!("{}_DATABASE_URL", name.to_uppercase())].clone()
     }
 
@@ -111,8 +111,10 @@ impl Environment {
         for name in SERVICES {
             self.wait_for_service(name).await?;
         }
-        self.spawn("router", Command::new(router))?;
-        self.wait_for("router", &format!("{}/health", self.url(0)))
+        let mut command = Command::new(router);
+        command.envs(&self.variables);
+        self.spawn("router", command)?;
+        self.wait_for("router", &format!("{}/health", self.url_pure(0)))
             .await
     }
 
@@ -155,6 +157,7 @@ impl Environment {
         command.args(["-c", "max_connections=60", "-c", "max_wal_size=256MB"]);
         if self.log_statements {
             command.args(["-c", "log_statement=all", "-c", "log_line_prefix="]);
+            command.args(["-c", "log_parameter_max_length=0"]);
         }
         self.spawn("postgres", command)?;
         for _ in 0..READY_ATTEMPTS_MAX {
@@ -205,24 +208,43 @@ impl Environment {
         command.args(["-a", "127.0.0.1", "-p", &port, "-m", &monitor, "-js", "-sd"]);
         command.arg(self.directory.join("nats"));
         self.spawn("nats", command)?;
-        self.wait_for("nats", &format!("{}/healthz", self.url(PORT_NATS_MONITOR)))
-            .await
+        self.wait_for(
+            "nats",
+            &format!("{}/healthz", self.url_pure(PORT_NATS_MONITOR)),
+        )
+        .await
     }
 
-    async fn start_mailbox(&self) -> Result<(), String> {
+    pub async fn start_mailbox(&self) -> Result<(), String> {
         let mut command = Command::new(self.binaries.join("workbench"));
         command.args([
             "mailbox",
             &format!("127.0.0.1:{}", self.port_base + PORT_MAILBOX),
         ]);
         self.spawn("mailbox", command)?;
-        self.wait_for("mailbox", &format!("{}/health", self.mailbox_url()))
+        self.wait_for("mailbox", &format!("{}/health", self.mailbox_url_pure()))
             .await
     }
 
     pub fn start_service(&self, name: &str) -> Result<(), String> {
         assert!(SERVICES.contains(&name));
-        self.spawn(name, Command::new(self.binaries.join(name)))
+        self.start_copy(name, name, &[])
+    }
+
+    pub fn start_copy(
+        &self,
+        process: &str,
+        service: &str,
+        settings: &[(&str, String)],
+    ) -> Result<(), String> {
+        assert!(SERVICES.contains(&service));
+        let mut command = Command::new(self.binaries.join(service));
+        command.envs(&self.variables);
+        for (name, value) in settings {
+            assert!(self.variables.contains_key(*name));
+            command.env(name, value);
+        }
+        self.spawn(process, command)
     }
 
     pub async fn wait_for_service(&self, name: &str) -> Result<(), String> {
@@ -231,7 +253,7 @@ impl Environment {
             .position(|service| *service == name)
             .ok_or("no such service")?;
         let offset = u16::try_from(index).expect("services are few") + 1;
-        self.wait_for(name, &format!("{}/health/ready", self.url(offset)))
+        self.wait_for(name, &format!("{}/health/ready", self.url_pure(offset)))
             .await
     }
 
@@ -246,7 +268,7 @@ impl Environment {
             if !self.is_running(name) {
                 return Err(format!(
                     "{name} stopped, see {}",
-                    self.log_path(name).display()
+                    self.log_path_pure(name).display()
                 ));
             }
             tokio::time::sleep(READY_DELAY).await;
@@ -254,11 +276,11 @@ impl Environment {
         Err(format!("{name} did not become ready"))
     }
 
-    pub fn log_path(&self, name: &str) -> PathBuf {
+    pub fn log_path_pure(&self, name: &str) -> PathBuf {
         self.directory.join("logs").join(format!("{name}.log"))
     }
 
-    fn pid_path(&self, name: &str) -> PathBuf {
+    fn pid_path_pure(&self, name: &str) -> PathBuf {
         self.directory.join("pids").join(name)
     }
 
@@ -266,24 +288,21 @@ impl Environment {
         let log = File::options()
             .create(true)
             .append(true)
-            .open(self.log_path(name));
+            .open(self.log_path_pure(name));
         let log = log.map_err(|error| error.to_string())?;
         let errors = log.try_clone().map_err(|error| error.to_string())?;
-        command
-            .envs(&self.variables)
-            .current_dir(&self.root)
-            .process_group(0);
+        command.current_dir(&self.root).process_group(0);
         command.stdin(Stdio::null()).stdout(log).stderr(errors);
         let child: Child = command
             .spawn()
             .map_err(|error| format!("{name}: {error}"))?;
         let pid = child.id().to_string();
         reap(child);
-        std::fs::write(self.pid_path(name), pid).map_err(|error| error.to_string())
+        std::fs::write(self.pid_path_pure(name), pid).map_err(|error| error.to_string())
     }
 
     pub fn pid(&self, name: &str) -> Option<u32> {
-        std::fs::read_to_string(self.pid_path(name))
+        std::fs::read_to_string(self.pid_path_pure(name))
             .ok()?
             .parse()
             .ok()
@@ -300,6 +319,7 @@ impl Environment {
         if let Some(pid) = self.pid(name).filter(|_| self.is_running(name)) {
             let _ = Command::new("kill")
                 .args([signal, &pid.to_string()])
+                .stderr(Stdio::null())
                 .status();
         }
     }
@@ -313,18 +333,38 @@ impl Environment {
             std::thread::sleep(READY_DELAY);
         }
         self.signal(name, "-KILL");
-        let _ = std::fs::remove_file(self.pid_path(name));
+        let _ = std::fs::remove_file(self.pid_path_pure(name));
+    }
+
+    pub fn clear(&self) {
+        self.stop();
+        for name in ["postgres", "nats", "logs", "pids"] {
+            let _ = std::fs::remove_dir_all(self.directory.join(name));
+        }
+    }
+
+    fn started_names(&self) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(self.directory.join("pids")) else {
+            return Vec::new();
+        };
+        let names = entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok());
+        let mut names: Vec<String> = names.collect();
+        names.sort();
+        names
     }
 
     pub fn stop(&self) {
-        for name in ["router", "identity", "todos", "lists", "routines"] {
+        let infrastructure = ["mailbox", "nats", "postgres"];
+        let mut servers = self.started_names();
+        servers.retain(|name| !infrastructure.contains(&name.as_str()));
+        for name in &servers {
             self.signal(name, "-TERM");
         }
-        for name in [
-            "router", "identity", "todos", "lists", "routines", "mailbox", "nats",
-        ] {
+        for name in &servers {
             self.stop_one(name, "-TERM");
         }
+        self.stop_one("mailbox", "-TERM");
+        self.stop_one("nats", "-TERM");
         self.stop_one("postgres", "-INT");
     }
 }

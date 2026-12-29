@@ -16,10 +16,10 @@ pub const TOKEN_BYTES: usize = 32;
 
 pub fn check_email_pure(email: &str) -> Result<(), Fault> {
     if is_blank_pure(email) {
-        return Err(Fault::rejected(messages::EMAIL_REQUIRED));
+        return Err(Fault::rejected_pure(messages::EMAIL_REQUIRED));
     }
     if is_too_long_pure(email, EMAIL_CHARACTERS_MAX) {
-        return Err(Fault::rejected(messages::EMAIL_INVALID));
+        return Err(Fault::rejected_pure(messages::EMAIL_INVALID));
     }
     let is_valid = email.split_once('@').is_some_and(|(local, domain)| {
         !is_too_long_pure(local, LOCAL_PART_CHARACTERS_MAX)
@@ -29,7 +29,7 @@ pub fn check_email_pure(email: &str) -> Result<(), Fault> {
     if is_valid {
         Ok(())
     } else {
-        Err(Fault::rejected(messages::EMAIL_INVALID))
+        Err(Fault::rejected_pure(messages::EMAIL_INVALID))
     }
 }
 
@@ -64,25 +64,25 @@ pub fn email_lock_pure(email_key: &str) -> i64 {
 
 pub fn check_password_pure(password: &str) -> Result<(), Fault> {
     if password.is_empty() {
-        return Err(Fault::rejected(messages::PASSWORD_REQUIRED));
+        return Err(Fault::rejected_pure(messages::PASSWORD_REQUIRED));
     }
     if !is_too_long_pure(password, PASSWORD_CHARACTERS_MIN - 1) {
-        return Err(Fault::rejected(messages::PASSWORD_TOO_SHORT));
+        return Err(Fault::rejected_pure(messages::PASSWORD_TOO_SHORT));
     }
     if !password
         .chars()
         .any(|character| character.is_ascii_uppercase())
     {
-        return Err(Fault::rejected(messages::PASSWORD_UPPERCASE));
+        return Err(Fault::rejected_pure(messages::PASSWORD_UPPERCASE));
     }
     if !password.chars().any(|character| character.is_ascii_digit()) {
-        return Err(Fault::rejected(messages::PASSWORD_DIGIT));
+        return Err(Fault::rejected_pure(messages::PASSWORD_DIGIT));
     }
     if !password
         .chars()
         .any(|character| PASSWORD_SPECIAL_CHARACTERS.contains(character))
     {
-        return Err(Fault::rejected(messages::PASSWORD_SPECIAL));
+        return Err(Fault::rejected_pure(messages::PASSWORD_SPECIAL));
     }
     Ok(())
 }
@@ -90,7 +90,7 @@ pub fn check_password_pure(password: &str) -> Result<(), Fault> {
 pub fn check_timezone_pure(timezone: &str) -> Result<(), Fault> {
     match parse_timezone_pure(timezone) {
         Some(_) => Ok(()),
-        None => Err(Fault::rejected(messages::TIMEZONE_INVALID)),
+        None => Err(Fault::rejected_pure(messages::TIMEZONE_INVALID)),
     }
 }
 
@@ -105,7 +105,7 @@ pub fn check_accent_color_pure(accent_color: &str) -> Result<(), Fault> {
     if is_valid {
         Ok(())
     } else {
-        Err(Fault::rejected(messages::ACCENT_COLOR_INVALID))
+        Err(Fault::rejected_pure(messages::ACCENT_COLOR_INVALID))
     }
 }
 

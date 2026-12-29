@@ -223,6 +223,6 @@ impl Entropy for World {
     }
 }
 
-pub fn lost(what: &str) -> Fault {
-    Fault::internal(format!("simulated: {what}"))
+pub fn lost_pure(what: &str) -> Fault {
+    Fault::internal_pure(format!("simulated: {what}"))
 }

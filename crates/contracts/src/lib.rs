@@ -7,6 +7,6 @@ pub mod wire {
 
 pub const MESSAGE_BYTES_MAX: u32 = 64 * 1024 * 1024;
 
-pub fn message_bytes_max() -> usize {
+pub fn message_bytes_max_pure() -> usize {
     usize::try_from(MESSAGE_BYTES_MAX).expect("limit fits in usize")
 }

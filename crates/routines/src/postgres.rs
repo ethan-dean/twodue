@@ -466,7 +466,7 @@ impl RoutinesTransaction for PostgresTransaction {
     }
 
     async fn emit(&mut self, event: RoutineEvent) -> Result<(), Fault> {
-        let payload = serde_json::to_string(&event).map_err(Fault::internal)?;
+        let payload = serde_json::to_string(&event).map_err(Fault::internal_pure)?;
         append_events(&mut self.transaction, self.user_id, &[payload]).await
     }
 

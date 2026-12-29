@@ -26,7 +26,7 @@ fn format_time_pure(time: NaiveTime) -> String {
 }
 
 fn time_pure(text: &str) -> Result<NaiveTime, Fault> {
-    parse_time_pure(text).ok_or_else(|| Fault::internal("an imported time is invalid"))
+    parse_time_pure(text).ok_or_else(|| Fault::internal_pure("an imported time is invalid"))
 }
 
 fn steps_pure(routine_id: i32, records: Vec<StepRecord>) -> Vec<Step> {

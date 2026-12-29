@@ -49,4 +49,8 @@ identity calls todos, lists and routines over gRPC, with message size limits rai
 ## Deploy
 The deploy target is Docker, set up later. Development happens on NixOS, but nothing in the repo may depend on Nix: every service is a plain Linux binary configured only by environment variables, writing nothing to local disk, so each fits one image. Local runs start PostgreSQL, NATS and the router as ordinary processes.
 
+The `MALLOC_*` settings in `.env.example` belong in every image. They make glibc return memory after password hashing and large imports; without them identity keeps several hundred MB.
+
+`end_to_end` records each pass in `.local/end_to_end_passes/` under a hash of the four service binaries and the router configuration. `end_to_end gate` exits non-zero unless the current build has a pass. The deploy step must call it.
+
 The E2E gate is described in `CLAUDE.md`.

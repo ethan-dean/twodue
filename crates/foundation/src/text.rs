@@ -27,10 +27,10 @@ pub fn is_too_long_pure(text: &str, characters_max: u32) -> bool {
 
 pub fn check_text_pure(text: &str, rule: TextRule) -> Result<(), Fault> {
     if is_blank_pure(text) || text.contains('\0') {
-        return Err(Fault::rejected(rule.required));
+        return Err(Fault::rejected_pure(rule.required));
     }
     if is_too_long_pure(text, rule.characters_max) {
-        return Err(Fault::rejected(rule.too_long));
+        return Err(Fault::rejected_pure(rule.too_long));
     }
     Ok(())
 }

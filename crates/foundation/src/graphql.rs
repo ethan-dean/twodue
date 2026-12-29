@@ -9,8 +9,10 @@ use axum::extract::{DefaultBodyLimit, State, WebSocketUpgrade};
 use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use chrono::{DateTime, NaiveDate, NaiveTime, SecondsFormat, Timelike, Utc};
+use futures::StreamExt;
 
 use crate::fault::{Fault, code_pure, public_message_pure};
+use crate::socket::TimedSink;
 
 pub const USER_HEADER: &str = "x-user-id";
 pub const REQUEST_BYTES_MAX: u32 = 12_000_000;
@@ -106,7 +108,7 @@ pub fn format_instant_pure(instant: DateTime<Utc>) -> String {
     instant.to_rfc3339_opts(SecondsFormat::AutoSi, true)
 }
 
-pub fn caller(context: &Context<'_>) -> Result<i32, Fault> {
+pub fn context_caller_pure(context: &Context<'_>) -> Result<i32, Fault> {
     match context.data_opt::<Caller>() {
         Some(Caller(user_id)) => Ok(*user_id),
         None => Err(Fault::Unauthenticated),
@@ -136,7 +138,7 @@ pub fn with_codes_pure(mut response: Response) -> Response {
     for error in &mut response.errors {
         let extensions = error.extensions.get_or_insert_default();
         if extensions.get("code").is_none() {
-            extensions.set("code", code_pure(&Fault::rejected("")));
+            extensions.set("code", code_pure(&Fault::rejected_pure("")));
         }
     }
     response
@@ -196,7 +198,8 @@ where
         .max_frame_size(SOCKET_MESSAGE_BYTES_MAX)
         .protocols(ALL_WEBSOCKET_PROTOCOLS)
         .on_upgrade(move |socket| {
-            GraphQLWebSocket::new(socket, schema, protocol)
+            let (sink, stream) = socket.split();
+            GraphQLWebSocket::new_with_pair(TimedSink::new(sink), stream, schema, protocol)
                 .on_connection_init(|payload: serde_json::Value| async move {
                     let mut data = Data::default();
                     let value = payload.get(USER_HEADER).and_then(|value| value.as_str());
