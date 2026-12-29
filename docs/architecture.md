@@ -3,6 +3,8 @@
 ## Stack
 Rust, tokio, Cargo workspace. axum, async-graphql, async-graphql-axum with DataLoader. Hive Router. tonic, tonic-build, prost. PostgreSQL through sqlx. NATS and JetStream through async-nats. arc-swap. Email through Resend.
 
+Supporting libraries: argon2, jsonwebtoken, rsa, sha2, rand, chrono, chrono-tz, serde, serde_json, reqwest with rustls, tracing, metrics, async-trait, futures, tokio-tungstenite.
+
 ## Services
 
 | Service | Owns |
@@ -31,10 +33,10 @@ The timezone cache is eventually consistent: a query sent immediately after `upd
 ## Router configuration
 - Subscriptions and WebSocket enabled.
 - Long-lived connection cap (default 128) sized to expected clients.
-- Subgraph error messages and codes passed through to clients. Verify the default.
+- Subgraph error messages and codes passed through to clients. The router masks messages by default.
 - Anonymous requests allowed for the public operations.
 - CORS origins: the production web domains and local dev ports.
-- Request bodies up to 10 MB for import.
+- Request body limit above 10 MB for import. The default is 2 MB.
 
 The web app is static files served by the front proxy, which also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
 

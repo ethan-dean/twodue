@@ -1,0 +1,130 @@
+# Implementation plan
+
+Requirements for the Rust backend. The contract in `docs/api/`, `architecture.md` and `migration.md` says what each service does; this file says what must be true when the work is done.
+
+## Working rules
+- Work top to bottom. A section starts when the one before it is complete.
+- Tick a box only after seeing it hold in a run, not because the code was written.
+- If a requirement is wrong or cannot be met, leave it unticked and write why beneath it. Do not reword it to fit.
+- If the contract is wrong or ambiguous, read the todue source. If the answer would change client behaviour, ask.
+- Commit to `main` when a section is complete.
+- `CLAUDE.md` applies throughout.
+
+## 1. Workspace
+- [ ] One Cargo workspace holds the four services, the shared code, the simulation and the E2E suite.
+- [ ] A clean checkout builds with no database, NATS or router running.
+- [ ] Formatting, clippy and all warnings are enforced as errors by one check command.
+- [ ] Direct clock, random, spawn and sleep calls outside the real adapters fail that check.
+- [ ] A comment in any source, schema, proto, SQL or config file fails that check.
+- [ ] One command starts the whole system locally (PostgreSQL, NATS, four services, router) from empty state, and one stops it and leaves nothing running. No containers.
+- [ ] Every setting comes from the environment, is validated at startup, and a missing one stops the process with its name. `.env.example` lists them all.
+- [ ] Build output stays small enough for this machine (under 9 GB of free disk).
+
+## 2. Router proof
+Done first because the contract depends on it. Uses a throwaway subgraph if needed.
+- [ ] The Hive Router version is pinned and its download is checksum verified.
+- [ ] The four schemas compose, and the router serves the result from a local file.
+- [ ] Subgraph error messages and `extensions.code` reach the client unchanged. Masking is on by default.
+- [ ] A subscription event travels from a subgraph through the router to a `graphql-ws` client.
+- [ ] A token in `connection_init` authenticates a subscription.
+- [ ] A token signed by a test key and served by JWKS is accepted, and the user id reaches the subgraph for queries, mutations and subscriptions.
+- [ ] A client cannot set the user id itself by sending the header or extension the router uses.
+- [ ] Public operations work with no token. The result of sending an expired token to `login` is known and does not lock a user out.
+- [ ] Missing, invalid and expired tokens give the client `UNAUTHENTICATED`. If the router uses another code, `conventions.md` states what the client sees.
+- [ ] A request just under 10 MB is accepted. The router's own limit (default 2 MB) sits above 10 MB so the contract's import message is the one returned.
+- [ ] `architecture.md` and `conventions.md` match what was found.
+
+## 3. Shared foundations
+- [ ] Time, randomness, database, NATS, gRPC and email sit behind traits, each with a real and a simulated implementation.
+- [ ] Errors map to the four contract codes in one place. Internal details never reach a client.
+- [ ] Each service owns its migrations and applies them at startup to an empty database.
+- [ ] The outbox row commits with the change it describes. A rolled back change publishes nothing.
+- [ ] The relay survives a crash at any point without losing an event, and several relays can run at once.
+- [ ] Published outbox rows are cleaned up, so the table stays bounded.
+- [ ] A subscription receives only its own user's events, in every instance of a service.
+- [ ] A slow or stuck subscriber is disconnected and does not slow others.
+- [ ] Every queue, pool, retry, timeout and connection count has an explicit limit.
+- [ ] Shutdown finishes in-flight requests and closes connections within a set time.
+- [ ] Each service reports whether it is alive and whether it is ready.
+- [ ] Logging and metrics are wired and silent unless debugging is switched on. Passwords, tokens and todo text are never logged.
+
+## 4. Simulation
+- [ ] One seed decides everything in a run: the same seed gives an identical trace twice.
+- [ ] Faults cover delay, drop, duplicate, reorder, partition, crash and lost uncommitted writes.
+- [ ] Random users perform random valid and invalid operations across all four services.
+- [ ] A simple reference model of the contract runs alongside, and any difference fails the run.
+- [ ] A failure prints its seed and the command to replay it.
+- [ ] Seeds of fixed bugs are stored and replayed on every run.
+- [ ] A deliberately introduced bug in each service is caught, then removed.
+- [ ] The default run finishes in under a minute using all cores. A longer run is available by option.
+
+## 5. Identity
+- [ ] Every operation in `api/identity.md` behaves as written, with its exact messages.
+- [ ] Passwords are stored only as salted hashes from a modern password hashing function.
+- [ ] Hashing does not stall other requests.
+- [ ] `login` and `requestPasswordReset` do not show, by message or by obvious timing, whether an email is registered.
+- [ ] Verification and reset tokens are unguessable, stored hashed, expire, and work once even when used twice at the same moment.
+- [ ] Two simultaneous registrations of one email create one account.
+- [ ] A failed verification email leaves no account behind.
+- [ ] The signing key survives restarts, never appears in the repo or logs, and JWKS serves only its public half.
+- [ ] Timezone changes and the periodic snapshot reach the services that need them.
+
+## 6. Todos
+- [ ] Every operation in `api/todos.md` behaves as written, with its exact messages and events.
+- [ ] Recurrence is correct for all five types across month ends, leap years and year boundaries.
+- [ ] "Today" follows the user's timezone, including on days with a clock change.
+- [ ] Rollover runs once per user per day, even when many requests arrive together.
+- [ ] After any operation, stored positions on a date are 1 to n with no gaps, and unfinished items come before finished ones.
+- [ ] A recurring todo and instance date never has two stored todos, even under simultaneous requests.
+- [ ] A skipped instance never comes back.
+- [ ] A finished todo is never removed by "delete all future" or by rollover.
+- [ ] The timezone cache is used when warm, filled from identity when cold, and recovers after NATS or identity is unavailable.
+- [ ] `User.lastRolloverDate` resolves, including on the `login` response.
+
+## 7. Lists
+- [ ] Every operation in `api/lists.md` behaves as written, with its exact messages and events.
+- [ ] List names stay unique per user under simultaneous requests.
+- [ ] After any operation, item positions are 1 to n with no gaps.
+
+## 8. Routines
+- [ ] Every operation in `api/routines.md` behaves as written, with its exact messages and events.
+- [ ] A routine has at most one active execution, even under simultaneous starts.
+- [ ] A finished or abandoned execution never changes.
+- [ ] After any operation, step positions are 1 to n with no gaps.
+- [ ] Deleting a step has the same effect on past executions and analytics as in todue.
+- [ ] Analytics, streaks and pending prompts match the contract across timezones and range edges.
+
+## 9. Import and export
+- [ ] Export returns every field in `migration.md`, in the same shape as todue.
+- [ ] A file in todue's export format imports with correct counts, and exporting again gives the same data apart from ids and export time.
+- [ ] A TeuxDeux file imports by the rules in `migration.md`.
+- [ ] A bad record adds a warning and does not stop the import. Import bounds return their contract messages.
+- [ ] A failure in one service is reported as `success: false`, says what may already be imported, and is not retried.
+- [ ] A 100000 record import finishes within the request timeout without exhausting memory.
+
+## 10. End to end
+- [ ] The suite runs against the real router, services, PostgreSQL and NATS, using only the public API. Email goes to a local stand-in for Resend.
+- [ ] Every query, mutation and subscription is called at least once, and a check fails if one is not.
+- [ ] Every error message in the contract is produced at least once, or listed with the reason it cannot be.
+- [ ] Every SQL statement is exercised, since the simulation does not run SQL.
+- [ ] No operation lets one user read, change or receive events about another user's data.
+- [ ] Each subgraph's live schema matches its file in `docs/api/`.
+- [ ] Restarting a service, NATS or PostgreSQL during use recovers without manual steps.
+- [ ] Tests share no state, run in parallel, and pass ten times in a row.
+- [ ] The result is recorded against the exact build tested, so a deploy can refuse a build without a pass.
+
+## 11. Final validation
+Run from a fresh clone, after everything above is ticked.
+- [ ] The check command, the default simulation, a long simulation over new seeds, and the E2E suite all pass.
+- [ ] Each contract table and behaviour rule in `docs/api/` has been read again beside the code, and every difference fixed.
+- [ ] The nine changes from todue in `conventions.md` are each confirmed by a named simulation check or E2E test.
+- [ ] Repo rules hold: no comments, no unit tests, no CI, no `.skills/`; pure functions carry `_pure` and functions with that suffix are pure.
+- [ ] No dependency outside the stack in `architecture.md` was added without approval.
+- [ ] No secret is in the repo or its history.
+- [ ] Memory use of the whole system, idle and under load, is measured and written below.
+- [ ] A short report lists what passed, with commands and seeds, and anything left unticked.
+
+## Not in this plan
+- Production deploy. todue's server runs it with a 420 MB memory limit; twodue needs PostgreSQL, NATS, four services and a router. The memory figure from section 11 decides where it can run.
+- Moving `web/` and `mobile/` into this repo and onto the new API.
+- Moving real user data, and sending real email through Resend.
