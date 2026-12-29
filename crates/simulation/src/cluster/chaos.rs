@@ -5,7 +5,7 @@ use crate::cluster::{Cluster, PLACES, number_pure};
 use crate::engine::random::Random;
 use crate::engine::world::{CLIENTS, FaultRates, Link, NO_FAULTS};
 
-pub fn rates_pure(random: &mut Random) -> FaultRates {
+pub fn random_rates(random: &mut Random) -> FaultRates {
     if random.chance(20) {
         return NO_FAULTS;
     }
@@ -61,6 +61,6 @@ pub fn maybe_strike(cluster: &Arc<Cluster>, random: &mut Random) {
         cluster.world.spawn(CLIENTS, task);
     }
     if random.chance(5) {
-        cluster.world.state().rates = rates_pure(random);
+        cluster.world.state().rates = random_rates(random);
     }
 }

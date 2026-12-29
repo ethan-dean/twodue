@@ -1829,7 +1829,6 @@ dependencies = [
  "sqlx",
  "tokio",
  "tonic",
- "tracing",
 ]
 
 [[package]]
@@ -2701,7 +2700,6 @@ dependencies = [
  "async-graphql",
  "async-trait",
  "chrono",
- "chrono-tz",
  "contracts",
  "foundation",
  "futures",
@@ -2710,7 +2708,6 @@ dependencies = [
  "sqlx",
  "tokio",
  "tonic",
- "tracing",
 ]
 
 [[package]]
@@ -3529,7 +3526,6 @@ dependencies = [
  "async-graphql",
  "async-trait",
  "chrono",
- "chrono-tz",
  "contracts",
  "foundation",
  "futures",
@@ -3538,7 +3534,6 @@ dependencies = [
  "sqlx",
  "tokio",
  "tonic",
- "tracing",
 ]
 
 [[package]]

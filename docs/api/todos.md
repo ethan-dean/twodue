@@ -68,4 +68,4 @@ Missed occurrences that were never materialized are not created. The last rollov
 
 ## Delete
 - One instance: skip it, delete the stored todo if any.
-- All future: end the recurrence the day before the instance date and delete unfinished stored instances from that date on. Finished ones stay.
+- All future: end the recurrence the day before the instance date and delete unfinished stored instances from that date on. Finished ones stay, except the one named in `deleteTodo`, which is always deleted.

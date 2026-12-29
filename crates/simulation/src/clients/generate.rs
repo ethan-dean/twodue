@@ -1,7 +1,7 @@
 use chrono::{Days, NaiveDate};
 
-use crate::clients::generate_routines::routines_operation_pure;
-use crate::clients::upload::upload_pure;
+use crate::clients::generate_routines::random_routines_operation;
+use crate::clients::upload::random_upload;
 use crate::cluster::adapters::Mail;
 use crate::engine::random::Random;
 use crate::models::account::AccountOperation;
@@ -60,7 +60,7 @@ pub const fn number_pure(id: Id) -> i32 {
     }
 }
 
-pub fn text_pure(random: &mut Random) -> String {
+pub fn random_text(random: &mut Random) -> String {
     let count = random.below(1000);
     match random.below(24) {
         0 => String::new(),
@@ -81,7 +81,7 @@ pub fn text_pure(random: &mut Random) -> String {
     }
 }
 
-pub fn target_pure(random: &mut Random, own: &[i32], foreign: i32) -> Target {
+pub fn random_target(random: &mut Random, own: &[i32], foreign: i32) -> Target {
     let choice = random.below(100);
     if choice < 4 {
         return Target {
@@ -101,12 +101,12 @@ pub fn target_pure(random: &mut Random, own: &[i32], foreign: i32) -> Target {
     }
 }
 
-pub fn position_pure(random: &mut Random, count: usize) -> i32 {
+pub fn random_position(random: &mut Random, count: usize) -> i32 {
     let count = i64::try_from(count).expect("collections are small");
     i32::try_from(random.between(-1, count + 1)).expect("positions are small")
 }
 
-pub fn date_near_pure(random: &mut Random, today: NaiveDate) -> NaiveDate {
+pub fn random_date_near(random: &mut Random, today: NaiveDate) -> NaiveDate {
     let offset = match random.below(10) {
         0..=3 => 0,
         4..=5 => random.between(-3, -1),
@@ -116,7 +116,7 @@ pub fn date_near_pure(random: &mut Random, today: NaiveDate) -> NaiveDate {
     today + chrono::TimeDelta::days(offset)
 }
 
-fn occurrence_pure(random: &mut Random, scene: &Scene<'_>) -> Occurrence {
+fn random_occurrence(random: &mut Random, scene: &Scene<'_>) -> Occurrence {
     let series: Vec<i32> = scene
         .state
         .todos
@@ -149,50 +149,50 @@ fn occurrence_pure(random: &mut Random, scene: &Scene<'_>) -> Occurrence {
     if !due.is_empty() && random.chance(85) {
         return *random.pick(&due);
     }
-    let target = target_pure(random, &series, scene.foreign.series);
+    let target = random_target(random, &series, scene.foreign.series);
     Occurrence {
         series: target,
-        date: date_near_pure(random, scene.today),
+        date: random_date_near(random, scene.today),
     }
 }
 
-pub fn todos_operation_pure(random: &mut Random, scene: &Scene<'_>) -> TodosOperation {
+pub fn random_todos_operation(random: &mut Random, scene: &Scene<'_>) -> TodosOperation {
     let days = &scene.state.todos.days;
     let nearby = days.range(scene.today - Days::new(2)..=scene.today + Days::new(3));
     let own: Vec<i32> = nearby
         .flat_map(|(_, day)| day.iter().map(|item| number_pure(item.id)))
         .collect();
-    let target = target_pure(random, &own, scene.foreign.todo);
+    let target = random_target(random, &own, scene.foreign.todo);
     let shown = scene
         .state
         .todos
         .read_pure(scene.today, scene.today, scene.today)
         .len();
-    let position = position_pure(random, shown);
+    let position = random_position(random, shown);
     match random.below(20) {
         0..=4 => {
-            let date = date_near_pure(random, scene.today);
+            let date = random_date_near(random, scene.today);
             let position = random.chance(40).then_some(position);
-            TodosOperation::Create(text_pure(random), date, position)
+            TodosOperation::Create(random_text(random), date, position)
         }
-        5..=6 => TodosOperation::EditText(target, text_pure(random)),
+        5..=6 => TodosOperation::EditText(target, random_text(random)),
         7..=8 => TodosOperation::Move(target, position),
-        9 => TodosOperation::Reschedule(target, date_near_pure(random, scene.today)),
+        9 => TodosOperation::Reschedule(target, random_date_near(random, scene.today)),
         10..=11 => TodosOperation::Complete(target),
         12 => TodosOperation::Uncomplete(target),
         13..=14 => TodosOperation::Delete(target, random.chance(30)),
-        15 => TodosOperation::CompleteInstance(occurrence_pure(random, scene)),
-        16 => TodosOperation::EditInstance(occurrence_pure(random, scene), text_pure(random)),
-        17 => TodosOperation::MoveInstance(occurrence_pure(random, scene), position),
+        15 => TodosOperation::CompleteInstance(random_occurrence(random, scene)),
+        16 => TodosOperation::EditInstance(random_occurrence(random, scene), random_text(random)),
+        17 => TodosOperation::MoveInstance(random_occurrence(random, scene), position),
         18 => {
-            let occurrence = occurrence_pure(random, scene);
-            TodosOperation::RescheduleInstance(occurrence, date_near_pure(random, scene.today))
+            let occurrence = random_occurrence(random, scene);
+            TodosOperation::RescheduleInstance(occurrence, random_date_near(random, scene.today))
         }
-        _ => TodosOperation::DeleteInstance(occurrence_pure(random, scene), random.chance(30)),
+        _ => TodosOperation::DeleteInstance(random_occurrence(random, scene), random.chance(30)),
     }
 }
 
-pub fn name_pure(random: &mut Random, limit: usize) -> String {
+pub fn random_name(random: &mut Random, limit: usize) -> String {
     match random.below(12) {
         0 => String::new(),
         1 => "n".repeat(limit + 1),
@@ -202,10 +202,10 @@ pub fn name_pure(random: &mut Random, limit: usize) -> String {
     }
 }
 
-fn lists_operation_pure(random: &mut Random, scene: &Scene<'_>) -> ListsOperation {
+fn random_lists_operation(random: &mut Random, scene: &Scene<'_>) -> ListsOperation {
     let sheets = &scene.state.lists.sheets;
     let own: Vec<i32> = sheets.iter().map(|sheet| number_pure(sheet.id)).collect();
-    let target = target_pure(random, &own, scene.foreign.list);
+    let target = random_target(random, &own, scene.foreign.list);
     let sheet = sheets.iter().find(|sheet| sheet.id == Id::Known(target.id));
     let lines: Vec<i32> = if random.chance(90) {
         sheet.map(|sheet| {
@@ -225,22 +225,22 @@ fn lists_operation_pure(random: &mut Random, scene: &Scene<'_>) -> ListsOperatio
         )
     }
     .unwrap_or_default();
-    let item = target_pure(random, &lines, scene.foreign.item).id;
-    let position = position_pure(random, lines.len());
+    let item = random_target(random, &lines, scene.foreign.item).id;
+    let position = random_position(random, lines.len());
     if own.len() < 2 && random.chance(50) {
-        return ListsOperation::CreateList(name_pure(random, 100));
+        return ListsOperation::CreateList(random_name(random, 100));
     }
     match random.below(20) {
         0 => ListsOperation::ReadLists,
         1 => ListsOperation::ReadItems(target),
-        2..=4 => ListsOperation::CreateList(name_pure(random, 100)),
-        5 => ListsOperation::RenameList(target, name_pure(random, 100)),
+        2..=4 => ListsOperation::CreateList(random_name(random, 100)),
+        5 => ListsOperation::RenameList(target, random_name(random, 100)),
         6 if random.chance(40) => ListsOperation::DeleteList(target),
         6..=11 => {
             let position = random.chance(40).then_some(position);
-            ListsOperation::CreateItem(target, text_pure(random), position)
+            ListsOperation::CreateItem(target, random_text(random), position)
         }
-        12 => ListsOperation::EditItem(target, item, text_pure(random)),
+        12 => ListsOperation::EditItem(target, item, random_text(random)),
         13..=14 => ListsOperation::MoveItem(target, item, position),
         15..=16 => ListsOperation::CompleteItem(target, item, true),
         17 => ListsOperation::CompleteItem(target, item, false),
@@ -248,7 +248,7 @@ fn lists_operation_pure(random: &mut Random, scene: &Scene<'_>) -> ListsOperatio
     }
 }
 
-pub fn account_operation_pure(random: &mut Random, scene: &Scene<'_>) -> AccountOperation {
+pub fn random_account_operation(random: &mut Random, scene: &Scene<'_>) -> AccountOperation {
     let password = (*random.pick(&PASSWORDS[..])).to_owned();
     let good = PASSWORDS[random.index(2)].to_owned();
     let email = match random.below(100) {
@@ -303,7 +303,7 @@ pub fn account_operation_pure(random: &mut Random, scene: &Scene<'_>) -> Account
     }
 }
 
-pub fn operation_pure(random: &mut Random, scene: &Scene<'_>) -> Operation {
+pub fn random_operation(random: &mut Random, scene: &Scene<'_>) -> Operation {
     let is_ready = scene
         .state
         .account
@@ -311,17 +311,17 @@ pub fn operation_pure(random: &mut Random, scene: &Scene<'_>) -> Operation {
         .as_ref()
         .is_some_and(|account| account.is_verified);
     if !is_ready {
-        return Operation::Account(account_operation_pure(random, scene));
+        return Operation::Account(random_account_operation(random, scene));
     }
     match random.below(100) {
-        0..=7 => Operation::Account(account_operation_pure(random, scene)),
+        0..=7 => Operation::Account(random_account_operation(random, scene)),
         8..=19 => {
             let start = scene.today - Days::new(random.below(3));
             Operation::ReadTodos(start, start + Days::new(random.below(6)))
         }
-        20..=59 => Operation::Todos(todos_operation_pure(random, scene)),
-        60..=76 => Operation::Lists(lists_operation_pure(random, scene)),
-        77..=97 => Operation::Routines(routines_operation_pure(random, scene)),
-        _ => Operation::Import(Box::new(upload_pure(random, scene.today))),
+        20..=59 => Operation::Todos(random_todos_operation(random, scene)),
+        60..=76 => Operation::Lists(random_lists_operation(random, scene)),
+        77..=97 => Operation::Routines(random_routines_operation(random, scene)),
+        _ => Operation::Import(Box::new(random_upload(random, scene.today))),
     }
 }

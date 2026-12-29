@@ -57,7 +57,7 @@ pub fn report_memory(api: &Api, label: &str) {
     println!("memory {label}: {total} MB ({})", parts.join(", "));
 }
 
-fn elapsed_pure(started: chrono::DateTime<chrono::Utc>) -> Duration {
+fn elapsed_since(started: chrono::DateTime<chrono::Utc>) -> Duration {
     (now() - started).to_std().unwrap_or_default()
 }
 
@@ -67,7 +67,7 @@ async fn wrong_login(api: &Api, email: &str) -> Duration {
     let problem = api.call(None, "login", arguments).await;
     let problem = problem.expect_err("the password is wrong");
     assert!(problem.message == "Invalid email or password");
-    elapsed_pure(started)
+    elapsed_since(started)
 }
 
 async fn reset_request(api: &Api, email: &str) -> Duration {
@@ -76,7 +76,7 @@ async fn reset_request(api: &Api, email: &str) -> Duration {
         .call(None, "requestPasswordReset", json!({ "email": email }))
         .await;
     assert!(reply.is_ok());
-    elapsed_pure(started)
+    elapsed_since(started)
 }
 
 fn median_pure(mut samples: Vec<Duration>) -> f64 {
@@ -84,7 +84,7 @@ fn median_pure(mut samples: Vec<Duration>) -> f64 {
     samples[samples.len() / 2].as_secs_f64()
 }
 
-fn check_similar_pure(label: &str, known: Vec<Duration>, unknown: Vec<Duration>) {
+fn check_similar(label: &str, known: Vec<Duration>, unknown: Vec<Duration>) {
     let (known, unknown) = (median_pure(known), median_pure(unknown));
     println!("{label}: known {known:.4} s, unknown {unknown:.4} s");
     let difference = (known - unknown).abs();
@@ -105,8 +105,8 @@ pub async fn account_timing(api: Arc<Api>) {
         pause(QUIET_DELAY).await;
         known_reset.push(reset_request(&api, &session.email).await);
     }
-    check_similar_pure("login", known, unknown);
-    check_similar_pure("reset request", known_reset, unknown_reset);
+    check_similar("login", known, unknown);
+    check_similar("reset request", known_reset, unknown_reset);
 }
 
 pub async fn hashing_load(api: Arc<Api>) {
@@ -118,7 +118,7 @@ pub async fn hashing_load(api: Arc<Api>) {
         for _ in 0..50 {
             let started = now();
             session.ok("me", json!({})).await;
-            slowest = slowest.max(elapsed_pure(started));
+            slowest = slowest.max(elapsed_since(started));
         }
         slowest
     };
@@ -168,7 +168,7 @@ pub async fn many_users(api: Arc<Api>) {
     let started = now();
     let calls = futures::future::join_all(users.into_iter().map(busy_user)).await;
     let calls: u32 = calls.into_iter().sum();
-    let elapsed = elapsed_pure(started);
+    let elapsed = elapsed_since(started);
     let rate = f64::from(calls) / elapsed.as_secs_f64();
     println!("{LOAD_USERS} users made {calls} calls in {elapsed:?}, {rate:.0} per second");
     report_memory(&api, "under load");
@@ -191,7 +191,7 @@ pub async fn large_import(api: Arc<Api>) {
     let arguments = json!({ "format": "TODUE", "data": large_file_pure(first_day) });
     let started = now();
     let reply = session.ok("importData", arguments).await;
-    let elapsed = elapsed_pure(started);
+    let elapsed = elapsed_since(started);
     assert!(reply["success"] == true, "{reply}");
     assert!(reply["stats"]["todosImported"] == RECORDS);
     assert!(elapsed < IMPORT_TIME_MAX, "the import took {elapsed:?}");

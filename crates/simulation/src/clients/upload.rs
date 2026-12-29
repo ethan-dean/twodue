@@ -19,7 +19,7 @@ const RECURRENCES: [RecurrenceType; 5] = [
     RecurrenceType::Yearly,
 ];
 
-fn instant_pure(date: NaiveDate, random: &mut Random) -> DateTime<Utc> {
+fn random_instant(date: NaiveDate, random: &mut Random) -> DateTime<Utc> {
     date.and_time(NaiveTime::MIN).and_utc() + TimeDelta::seconds(random.between(0, 80_000))
 }
 
@@ -27,21 +27,21 @@ fn instant_text_pure(at: DateTime<Utc>) -> String {
     at.to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
-fn day_pure(random: &mut Random, today: NaiveDate) -> NaiveDate {
+fn random_day(random: &mut Random, today: NaiveDate) -> NaiveDate {
     today - Days::new(2) + Days::new(random.below(5))
 }
 
-fn shuffle_pure<Item>(random: &mut Random, items: &mut [Item]) {
+fn random_shuffle<Item>(random: &mut Random, items: &mut [Item]) {
     for index in (1..items.len()).rev() {
         items.swap(index, random.index(index + 1));
     }
 }
 
-fn recurring_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
+fn random_recurring(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
     let count = random.below(3);
     (0..count)
         .map(|index| {
-            let start = day_pure(random, today);
+            let start = random_day(random, today);
             let end = random
                 .chance(20)
                 .then(|| start + Days::new(random.below(30)));
@@ -67,10 +67,10 @@ fn recurring_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts
         .collect()
 }
 
-fn skips_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
+fn random_skips(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
     let mut records = Vec::new();
     for index in 0..parts.todos.series.len() {
-        let date = day_pure(random, today);
+        let date = random_day(random, today);
         if random.chance(40) {
             parts.todos.skips.insert((index, date));
             records.push(json!({"recurringTodoRef": index + 7, "skipDate": date.to_string()}));
@@ -83,22 +83,22 @@ fn skips_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) ->
     records
 }
 
-fn todos_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
+fn random_todos(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
     let mut records = Vec::new();
     let mut instances = BTreeSet::new();
     let mut days = BTreeMap::<NaiveDate, Vec<Entry>>::new();
     for position in 1..=random.below(7) {
-        let date = day_pure(random, today);
+        let date = random_day(random, today);
         let instance = if random.chance(80) {
             date
         } else {
-            day_pure(random, today)
+            random_day(random, today)
         };
         let series = (!parts.todos.series.is_empty() && random.chance(40))
             .then(|| random.index(parts.todos.series.len()))
             .filter(|index| instances.insert((*index, instance)));
         let is_done = random.chance(30);
-        let done_at = (is_done && random.chance(90)).then(|| instant_pure(date, random));
+        let done_at = (is_done && random.chance(90)).then(|| random_instant(date, random));
         let is_rolled = random.chance(20);
         let text = format!("imported {}", random.below(1000));
         records.push(json!({
@@ -127,16 +127,16 @@ fn todos_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) ->
         parts.warnings += 1;
         records.push(json!({"text": "undated", "assignedDate": "soon"}));
     }
-    shuffle_pure(random, &mut records);
+    random_shuffle(random, &mut records);
     records
 }
 
-fn lines_pure(random: &mut Random, today: NaiveDate) -> (Vec<Line>, Vec<Value>) {
+fn random_lines(random: &mut Random, today: NaiveDate) -> (Vec<Line>, Vec<Value>) {
     let mut lines = Vec::new();
     let mut records = Vec::new();
     for position in 1..=random.below(4) {
         let is_done = random.chance(30);
-        let done_at = is_done.then(|| instant_pure(today, random));
+        let done_at = is_done.then(|| random_instant(today, random));
         let text = format!("imported item {}", random.below(100));
         records.push(json!({
             "text": text,
@@ -151,15 +151,15 @@ fn lines_pure(random: &mut Random, today: NaiveDate) -> (Vec<Line>, Vec<Value>) 
             done_at: done_at.map(When::Known),
         });
     }
-    shuffle_pure(random, &mut records);
+    random_shuffle(random, &mut records);
     (lines, records)
 }
 
-fn lists_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
+fn random_lists(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) -> Vec<Value> {
     let mut records = Vec::new();
     for _ in 0..random.below(3) {
         let name = (*random.pick(&["Groceries", "Books", "Imported"])).to_owned();
-        let (lines, todos) = lines_pure(random, today);
+        let (lines, todos) = random_lines(random, today);
         records.push(json!({"id": 5, "listName": name, "todos": todos}));
         parts.lists.sheets.push(Sheet {
             id: Id::New,
@@ -174,7 +174,7 @@ fn lists_pure(random: &mut Random, today: NaiveDate, parts: &mut ImportParts) ->
     records
 }
 
-fn routine_pure(random: &mut Random) -> (Plan, Value) {
+fn random_routine(random: &mut Random) -> (Plan, Value) {
     let name = (*random.pick(&["Groceries", "Morning", "Imported"])).to_owned();
     let mut stages = Vec::new();
     let mut steps = Vec::new();
@@ -188,7 +188,7 @@ fn routine_pure(random: &mut Random) -> (Plan, Value) {
             notes,
         });
     }
-    shuffle_pure(random, &mut steps);
+    random_shuffle(random, &mut steps);
     let mut schedule = BTreeMap::new();
     let mut schedules = Vec::new();
     for day in 0..7 {
@@ -212,15 +212,15 @@ fn routine_pure(random: &mut Random) -> (Plan, Value) {
     (plan, record)
 }
 
-fn todue_pure(random: &mut Random, today: NaiveDate) -> Upload {
+fn random_todue(random: &mut Random, today: NaiveDate) -> Upload {
     let mut parts = ImportParts::default();
-    let recurring = recurring_pure(random, today, &mut parts);
-    let skips = skips_pure(random, today, &mut parts);
-    let todos = todos_pure(random, today, &mut parts);
-    let lists = lists_pure(random, today, &mut parts);
+    let recurring = random_recurring(random, today, &mut parts);
+    let skips = random_skips(random, today, &mut parts);
+    let todos = random_todos(random, today, &mut parts);
+    let lists = random_lists(random, today, &mut parts);
     let mut routines = Vec::new();
     for _ in 0..random.below(3) {
-        let (plan, record) = routine_pure(random);
+        let (plan, record) = random_routine(random);
         parts.routines.plans.push(plan);
         routines.push(record);
     }
@@ -241,10 +241,10 @@ fn todue_pure(random: &mut Random, today: NaiveDate) -> Upload {
     }
 }
 
-fn calendar_pure(random: &mut Random, today: NaiveDate, todos: &mut TodosState) -> Vec<Value> {
+fn random_calendar(random: &mut Random, today: NaiveDate, todos: &mut TodosState) -> Vec<Value> {
     let mut records = Vec::new();
     for position in 0..random.below(5) {
-        let date = day_pure(random, today);
+        let date = random_day(random, today);
         let is_done = random.chance(40);
         records.push(json!({
             "text": "moved",
@@ -266,9 +266,9 @@ fn calendar_pure(random: &mut Random, today: NaiveDate, todos: &mut TodosState) 
     records
 }
 
-fn teuxdeux_pure(random: &mut Random, today: NaiveDate) -> Upload {
+fn random_teuxdeux(random: &mut Random, today: NaiveDate) -> Upload {
     let mut todos = TodosState::default();
-    let start = day_pure(random, today);
+    let start = random_day(random, today);
     let rules = [
         ("FREQ=DAILY", RecurrenceType::Daily),
         ("FREQ=WEEKLY;INTERVAL=2", RecurrenceType::Biweekly),
@@ -283,8 +283,8 @@ fn teuxdeux_pure(random: &mut Random, today: NaiveDate) -> Upload {
         start,
         end: None,
     });
-    let mut records = calendar_pure(random, today, &mut todos);
-    shuffle_pure(random, &mut records);
+    let mut records = random_calendar(random, today, &mut todos);
+    random_shuffle(random, &mut records);
     let name = "Someday: Films".to_owned();
     let line = Line {
         id: Id::New,
@@ -323,7 +323,7 @@ fn teuxdeux_pure(random: &mut Random, today: NaiveDate) -> Upload {
     }
 }
 
-pub fn upload_pure(random: &mut Random, today: NaiveDate) -> Upload {
+pub fn random_upload(random: &mut Random, today: NaiveDate) -> Upload {
     match random.below(10) {
         0 => Upload {
             format: *random.pick(&[Format::Todue, Format::Teuxdeux]),
@@ -331,7 +331,7 @@ pub fn upload_pure(random: &mut Random, today: NaiveDate) -> Upload {
             parts: ImportParts::default(),
             is_readable: false,
         },
-        1..=3 => teuxdeux_pure(random, today),
-        _ => todue_pure(random, today),
+        1..=3 => random_teuxdeux(random, today),
+        _ => random_todue(random, today),
     }
 }

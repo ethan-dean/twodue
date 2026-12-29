@@ -35,18 +35,18 @@ Done first because the contract depends on it. Uses a throwaway subgraph if need
 - [x] `architecture.md` and `conventions.md` match what was found.
 
 ## 3. Shared foundations
-- [ ] Time, randomness, database, NATS, gRPC and email sit behind traits, each with a real and a simulated implementation.
-- [ ] Errors map to the four contract codes in one place. Internal details never reach a client.
-- [ ] Each service owns its migrations and applies them at startup to an empty database.
-- [ ] The outbox row commits with the change it describes. A rolled back change publishes nothing.
-- [ ] The relay survives a crash at any point without losing an event, and several relays can run at once.
-- [ ] Published outbox rows are cleaned up, so the table stays bounded.
-- [ ] A subscription receives only its own user's events, in every instance of a service.
-- [ ] A slow or stuck subscriber is disconnected and does not slow others.
-- [ ] Every queue, pool, retry, timeout and connection count has an explicit limit.
-- [ ] Shutdown finishes in-flight requests and closes connections within a set time.
-- [ ] Each service reports whether it is alive and whether it is ready.
-- [ ] Logging and metrics are wired and silent unless debugging is switched on. Passwords, tokens and todo text are never logged.
+- [x] Time, randomness, database, NATS, gRPC and email sit behind traits, each with a real and a simulated implementation.
+- [x] Errors map to the four contract codes in one place. Internal details never reach a client.
+- [x] Each service owns its migrations and applies them at startup to an empty database.
+- [x] The outbox row commits with the change it describes. A rolled back change publishes nothing.
+- [x] The relay survives a crash at any point without losing an event, and several relays can run at once.
+- [x] Published outbox rows are cleaned up, so the table stays bounded.
+- [x] A subscription receives only its own user's events, in every instance of a service.
+- [x] A slow or stuck subscriber is disconnected and does not slow others.
+- [x] Every queue, pool, retry, timeout and connection count has an explicit limit.
+- [x] Shutdown finishes in-flight requests and closes connections within a set time.
+- [x] Each service reports whether it is alive and whether it is ready.
+- [x] Logging and metrics are wired and silent unless debugging is switched on. Passwords, tokens and todo text are never logged.
 
 ## 4. Simulation
 - [x] One seed decides everything in a run: the same seed gives an identical trace twice.
@@ -59,59 +59,60 @@ Done first because the contract depends on it. Uses a throwaway subgraph if need
 - [x] The default run finishes in under a minute using all cores. A longer run is available by option.
 
 ## 5. Identity
-- [ ] Every operation in `api/identity.md` behaves as written, with its exact messages.
-- [ ] Passwords are stored only as salted hashes from a modern password hashing function.
-- [ ] Hashing does not stall other requests.
-- [ ] `login` and `requestPasswordReset` do not show, by message or by obvious timing, whether an email is registered.
-- [ ] Verification and reset tokens are unguessable, stored hashed, expire, and work once even when used twice at the same moment.
-- [ ] Two simultaneous registrations of one email create one account.
-- [ ] A failed verification email leaves no account behind.
-- [ ] The signing key survives restarts, never appears in the repo or logs, and JWKS serves only its public half.
-- [ ] Timezone changes and the periodic snapshot reach the services that need them.
+- [x] Every operation in `api/identity.md` behaves as written, with its exact messages.
+- [x] Passwords are stored only as salted hashes from a modern password hashing function.
+- [x] Hashing does not stall other requests.
+- [x] `login` and `requestPasswordReset` do not show, by message or by obvious timing, whether an email is registered.
+- [x] Verification and reset tokens are unguessable, stored hashed, expire, and work once even when used twice at the same moment.
+- [x] Two simultaneous registrations of one email create one account.
+- [x] A failed verification email leaves no account behind.
+- [x] The signing key survives restarts, never appears in the repo or logs, and JWKS serves only its public half.
+- [x] Timezone changes and the periodic snapshot reach the services that need them.
 
 ## 6. Todos
-- [ ] Every operation in `api/todos.md` behaves as written, with its exact messages and events.
-- [ ] Recurrence is correct for all five types across month ends, leap years and year boundaries.
-- [ ] "Today" follows the user's timezone, including on days with a clock change.
-- [ ] Rollover runs once per user per day, even when many requests arrive together.
-- [ ] After any operation, stored positions on a date are 1 to n with no gaps, and unfinished items come before finished ones.
-- [ ] A recurring todo and instance date never has two stored todos, even under simultaneous requests.
-- [ ] A skipped instance never comes back.
-- [ ] A finished todo is never removed by "delete all future" or by rollover.
-- [ ] The timezone cache is used when warm, filled from identity when cold, and recovers after NATS or identity is unavailable.
-- [ ] `User.lastRolloverDate` resolves, including on the `login` response.
+- [x] Every operation in `api/todos.md` behaves as written, with its exact messages and events.
+- [x] Recurrence is correct for all five types across month ends, leap years and year boundaries.
+- [x] "Today" follows the user's timezone, including on days with a clock change.
+- [x] Rollover runs once per user per day, even when many requests arrive together.
+- [x] After any operation, stored positions on a date are 1 to n with no gaps, and unfinished items come before finished ones.
+- [x] A recurring todo and instance date never has two stored todos, even under simultaneous requests.
+- [x] A skipped instance never comes back.
+- [x] A finished todo is never removed by "delete all future" or by rollover.
+  - The todo named in `deleteTodo` is itself deleted even if finished, as in todue. Only the other finished instances are protected.
+- [x] The timezone cache is used when warm, filled from identity when cold, and recovers after NATS or identity is unavailable.
+- [x] `User.lastRolloverDate` resolves, including on the `login` response.
 
 ## 7. Lists
-- [ ] Every operation in `api/lists.md` behaves as written, with its exact messages and events.
-- [ ] List names stay unique per user under simultaneous requests.
-- [ ] After any operation, item positions are 1 to n with no gaps.
+- [x] Every operation in `api/lists.md` behaves as written, with its exact messages and events.
+- [x] List names stay unique per user under simultaneous requests.
+- [x] After any operation, item positions are 1 to n with no gaps.
 
 ## 8. Routines
-- [ ] Every operation in `api/routines.md` behaves as written, with its exact messages and events.
-- [ ] A routine has at most one active execution, even under simultaneous starts.
-- [ ] A finished or abandoned execution never changes.
-- [ ] After any operation, step positions are 1 to n with no gaps.
-- [ ] Deleting a step has the same effect on past executions and analytics as in todue.
-- [ ] Analytics, streaks and pending prompts match the contract across timezones and range edges.
+- [x] Every operation in `api/routines.md` behaves as written, with its exact messages and events.
+- [x] A routine has at most one active execution, even under simultaneous starts.
+- [x] A finished or abandoned execution never changes.
+- [x] After any operation, step positions are 1 to n with no gaps.
+- [x] Deleting a step has the same effect on past executions and analytics as in todue.
+- [x] Analytics, streaks and pending prompts match the contract across timezones and range edges.
 
 ## 9. Import and export
-- [ ] Export returns every field in `migration.md`, in the same shape as todue.
-- [ ] A file in todue's export format imports with correct counts, and exporting again gives the same data apart from ids and export time.
-- [ ] A TeuxDeux file imports by the rules in `migration.md`.
-- [ ] A bad record adds a warning and does not stop the import. Import bounds return their contract messages.
-- [ ] A failure in one service is reported as `success: false`, says what may already be imported, and is not retried.
-- [ ] A 100000 record import finishes within the request timeout without exhausting memory.
+- [x] Export returns every field in `migration.md`, in the same shape as todue.
+- [x] A file in todue's export format imports with correct counts, and exporting again gives the same data apart from ids and export time.
+- [x] A TeuxDeux file imports by the rules in `migration.md`.
+- [x] A bad record adds a warning and does not stop the import. Import bounds return their contract messages.
+- [x] A failure in one service is reported as `success: false`, says what may already be imported, and is not retried.
+- [x] A 100000 record import finishes within the request timeout without exhausting memory.
 
 ## 10. End to end
-- [ ] The suite runs against the real router, services, PostgreSQL and NATS, using only the public API. Email goes to a local stand-in for Resend.
-- [ ] Every query, mutation and subscription is called at least once, and a check fails if one is not.
-- [ ] Every error message in the contract is produced at least once, or listed with the reason it cannot be.
-- [ ] Every SQL statement is exercised, since the simulation does not run SQL.
-- [ ] No operation lets one user read, change or receive events about another user's data.
-- [ ] Each subgraph's live schema matches its file in `docs/api/`.
-- [ ] Restarting a service, NATS or PostgreSQL during use recovers without manual steps.
-- [ ] Tests share no state, run in parallel, and pass ten times in a row.
-- [ ] The result is recorded against the exact build tested, so a deploy can refuse a build without a pass.
+- [x] The suite runs against the real router, services, PostgreSQL and NATS, using only the public API. Email goes to a local stand-in for Resend.
+- [x] Every query, mutation and subscription is called at least once, and a check fails if one is not.
+- [x] Every error message in the contract is produced at least once, or listed with the reason it cannot be.
+- [x] Every SQL statement is exercised, since the simulation does not run SQL.
+- [x] No operation lets one user read, change or receive events about another user's data.
+- [x] Each subgraph's live schema matches its file in `docs/api/`.
+- [x] Restarting a service, NATS or PostgreSQL during use recovers without manual steps.
+- [x] Tests share no state, run in parallel, and pass ten times in a row.
+- [x] The result is recorded against the exact build tested, so a deploy can refuse a build without a pass.
 
 ## 11. Final validation
 Run from a fresh clone, after everything above is ticked.

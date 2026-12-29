@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::clients::execute::execute;
 use crate::clients::generate::{Foreign, MISSING_ID, number_pure};
 use crate::clients::user::{Client, snapshot};
-use crate::cluster::chaos::rates_pure;
+use crate::cluster::chaos::random_rates;
 use crate::cluster::{COPIES, Cluster, Place};
 use crate::engine::executor;
 use crate::engine::random::Random;
@@ -43,7 +43,7 @@ pub struct Summary {
     pub counts: BTreeMap<String, u64>,
 }
 
-fn start_pure(random: &mut Random) -> DateTime<Utc> {
+fn random_start(random: &mut Random) -> DateTime<Utc> {
     let (year, month, day) = *random.pick(&START_DATES);
     let date = NaiveDate::from_ymd_opt(year, month, day).expect("start dates are valid");
     let midnight = date
@@ -317,7 +317,7 @@ async fn story(cluster: Arc<Cluster>, mut random: Random) {
     furnish(&cluster, bystander_id).await;
     let (_, untouched) = snapshot(&cluster, bystander);
     let foreign = first_foreign_pure(&untouched);
-    cluster.world.state().rates = rates_pure(&mut random);
+    cluster.world.state().rates = random_rates(&mut random);
     let users = random.below(3) + 1;
     let batches = u32::try_from(random.between(20, 80)).expect("batches are few");
     let clients = (0..users).map(|number| {
@@ -351,7 +351,7 @@ async fn story(cluster: Arc<Cluster>, mut random: Random) {
 
 pub fn run_seed(seed: u64, is_verbose: bool) -> Summary {
     let mut random = Random::new(seed);
-    let world = World::new(random.next(), start_pure(&mut random), is_verbose);
+    let world = World::new(random.next(), random_start(&mut random), is_verbose);
     let cluster = Cluster::new(&world);
     world.spawn(CLIENTS, story(Arc::clone(&cluster), random));
     let steps = executor::run(&world);

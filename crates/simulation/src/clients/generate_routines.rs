@@ -2,14 +2,14 @@ use chrono::{Days, NaiveTime};
 use routines::model::ExecutionStatus;
 
 use crate::clients::generate::{
-    Scene, name_pure, number_pure, position_pure, target_pure, text_pure,
+    Scene, number_pure, random_name, random_position, random_target, random_text,
 };
 use crate::engine::random::Random;
 use crate::models::kit::Id;
 use crate::models::routines::{Plan, RoutinesOperation};
 use crate::models::todos::Target;
 
-fn notes_pure(random: &mut Random) -> Option<String> {
+fn random_notes(random: &mut Random) -> Option<String> {
     match random.below(8) {
         0..=3 => None,
         4 => Some("n".repeat(10_001)),
@@ -18,7 +18,7 @@ fn notes_pure(random: &mut Random) -> Option<String> {
     }
 }
 
-fn run_target_pure(random: &mut Random, scene: &Scene<'_>, plan: Option<&Plan>) -> Target {
+fn random_run_target(random: &mut Random, scene: &Scene<'_>, plan: Option<&Plan>) -> Target {
     let runs = plan.map(|plan| plan.runs.as_slice()).unwrap_or_default();
     let active: Vec<i32> = runs
         .iter()
@@ -32,10 +32,10 @@ fn run_target_pure(random: &mut Random, scene: &Scene<'_>, plan: Option<&Plan>) 
         };
     }
     let all: Vec<i32> = runs.iter().map(|run| number_pure(run.id)).collect();
-    target_pure(random, &all, scene.foreign.run)
+    random_target(random, &all, scene.foreign.run)
 }
 
-fn entries_pure(random: &mut Random) -> Vec<(i32, Option<NaiveTime>)> {
+fn random_entries(random: &mut Random) -> Vec<(i32, Option<NaiveTime>)> {
     let count = random.below(8);
     let is_careless = random.chance(20);
     (0..count)
@@ -52,27 +52,27 @@ fn entries_pure(random: &mut Random) -> Vec<(i32, Option<NaiveTime>)> {
         .collect()
 }
 
-fn step_operation_pure(
+fn random_step_operation(
     random: &mut Random,
     scene: &Scene<'_>,
     target: Target,
     steps: &[i32],
 ) -> RoutinesOperation {
-    let step = target_pure(random, steps, scene.foreign.step).id;
-    let position = position_pure(random, steps.len());
+    let step = random_target(random, steps, scene.foreign.step).id;
+    let position = random_position(random, steps.len());
     match random.below(9) {
         0..=4 => {
             let position = random.chance(40).then_some(position);
-            RoutinesOperation::AddStep(target, text_pure(random), notes_pure(random), position)
+            RoutinesOperation::AddStep(target, random_text(random), random_notes(random), position)
         }
-        5 => RoutinesOperation::EditStep(target, step, text_pure(random)),
-        6 => RoutinesOperation::NoteStep(target, step, notes_pure(random)),
+        5 => RoutinesOperation::EditStep(target, step, random_text(random)),
+        6 => RoutinesOperation::NoteStep(target, step, random_notes(random)),
         7 => RoutinesOperation::MoveStep(target, step, position),
         _ => RoutinesOperation::DeleteStep(target, step),
     }
 }
 
-fn read_operation_pure(
+fn random_read_operation(
     random: &mut Random,
     scene: &Scene<'_>,
     target: Target,
@@ -94,10 +94,10 @@ fn read_operation_pure(
     }
 }
 
-pub fn routines_operation_pure(random: &mut Random, scene: &Scene<'_>) -> RoutinesOperation {
+pub fn random_routines_operation(random: &mut Random, scene: &Scene<'_>) -> RoutinesOperation {
     let plans = &scene.state.routines.plans;
     let own: Vec<i32> = plans.iter().map(|plan| number_pure(plan.id)).collect();
-    let target = target_pure(random, &own, scene.foreign.routine);
+    let target = random_target(random, &own, scene.foreign.routine);
     let plan = plans.iter().find(|plan| plan.id == Id::Known(target.id));
     let elsewhere = random.chance(10);
     let steps: Vec<i32> = plans
@@ -106,14 +106,14 @@ pub fn routines_operation_pure(random: &mut Random, scene: &Scene<'_>) -> Routin
         .flat_map(|plan| plan.stages.iter().map(|stage| number_pure(stage.id)))
         .collect();
     if own.len() < 2 && random.chance(40) {
-        return RoutinesOperation::Create(name_pure(random, 255));
+        return RoutinesOperation::Create(random_name(random, 255));
     }
     match random.below(40) {
-        0..=2 => RoutinesOperation::Create(name_pure(random, 255)),
-        3 => RoutinesOperation::Rename(target, name_pure(random, 255)),
+        0..=2 => RoutinesOperation::Create(random_name(random, 255)),
+        3 => RoutinesOperation::Rename(target, random_name(random, 255)),
         4 if random.chance(50) => RoutinesOperation::Delete(target),
-        4..=12 => step_operation_pure(random, scene, target, &steps),
-        13..=14 => RoutinesOperation::Schedule(target, entries_pure(random)),
+        4..=12 => random_step_operation(random, scene, target, &steps),
+        13..=14 => RoutinesOperation::Schedule(target, random_entries(random)),
         15 => RoutinesOperation::Dismiss(target),
         16..=20 => RoutinesOperation::Start(target),
         21..=22 => {
@@ -122,16 +122,16 @@ pub fn routines_operation_pure(random: &mut Random, scene: &Scene<'_>) -> Routin
             RoutinesOperation::QuickComplete(target, chosen)
         }
         23..=27 => {
-            let run = run_target_pure(random, scene, plan);
-            let step = target_pure(random, &steps, scene.foreign.step).id;
+            let run = random_run_target(random, scene, plan);
+            let step = random_target(random, &steps, scene.foreign.step).id;
             let action = *random.pick(&["complete", "SKIP", "Complete", "skip", "", "other"]);
             RoutinesOperation::Mark(run, step, action.to_owned())
         }
         28..=30 => {
-            let run = run_target_pure(random, scene, plan);
+            let run = random_run_target(random, scene, plan);
             let status = *random.pick(&[ExecutionStatus::Completed, ExecutionStatus::Abandoned]);
             RoutinesOperation::End(run, status)
         }
-        _ => read_operation_pure(random, scene, target),
+        _ => random_read_operation(random, scene, target),
     }
 }

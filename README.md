@@ -6,6 +6,14 @@ Rust rewrite of the todue backend.
 ./dev.sh up      build and start everything on ports 4100 to 4113
 ./dev.sh down    stop it
 ./dev.sh check   formatting, lints and repo rules
+./verify.sh      the check, the simulation, a long simulation and the end-to-end suite
+
+target/debug/simulation                     stored seeds and 3000 fixed seeds
+target/debug/simulation new COUNT           fresh seeds
+target/debug/simulation replay SEED         one seed with its trace
+target/release/end_to_end run COUNT         full passes in a row
+target/release/end_to_end only TEXT         scenarios whose name contains TEXT
+target/release/end_to_end gate              fails unless this build has passed
 ```
 
 Needs Rust, a C compiler, protoc, PostgreSQL, NATS server and Node on the path.

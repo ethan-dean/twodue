@@ -26,7 +26,7 @@ None of these emit events.
 - `register`: timezone defaults to `UTC`. The account is unverified until `verifyEmail`. No token is returned. The email is sent within the request and a send failure rolls the account back.
 - Verification link `{APP_URL}/verify-email?token=…`, valid 24 hours, single use.
 - Reset link `{APP_URL}/reset-password?token=…`, valid 1 hour, single use. A new request invalidates earlier tokens. The token is never returned.
-- `requestPasswordReset` always answers `Password reset token generated`. The email is sent through the outbox after the response, so neither the result nor a send failure shows whether the account exists.
+- `requestPasswordReset` always answers `Password reset token generated`. The email is sent from a stored queue after the response, so neither the result nor a send failure shows whether the account exists.
 - Success messages: `Registration successful. Please check your email to verify your account.`, `Password reset successful`, `Email verified successfully`.
 - `updateAccentColor`: `#RRGGBB`, or null to clear.
 - `timezones`: IANA ids containing `/`, sorted. `UTC` is therefore absent.

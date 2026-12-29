@@ -12,7 +12,7 @@ use todos::model::{TodoChange, TodoEvent};
 
 use crate::clients::check::{Batch, check_pure};
 use crate::clients::execute::execute;
-use crate::clients::generate::{Foreign, MISSING_ID, Scene, ZONES, operation_pure};
+use crate::clients::generate::{Foreign, MISSING_ID, Scene, ZONES, random_operation};
 use crate::cluster::chaos::maybe_strike;
 use crate::cluster::{COPIES, Cluster};
 use crate::engine::random::Random;
@@ -417,8 +417,9 @@ impl Client {
             };
             let count = self.random.below(3) + 1;
             let random = &mut self.random;
-            let mut operations: Vec<Operation> =
-                (0..count).map(|_| operation_pure(random, &scene)).collect();
+            let mut operations: Vec<Operation> = (0..count)
+                .map(|_| random_operation(random, &scene))
+                .collect();
             if random.chance(15) {
                 let copy = operations[0].clone();
                 operations.push(copy);

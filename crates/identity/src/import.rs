@@ -57,7 +57,7 @@ fn recurring_pure(record: &Value, id: i32) -> Result<RecurringRecord, String> {
 fn skip_pure(
     record: &Value,
     references: &References,
-    seen: &mut Instances,
+    seen: &Instances,
 ) -> Result<SkipRecord, String> {
     let reference = integer_pure(record, "recurringTodoRef");
     let recurring_id = reference
@@ -65,7 +65,7 @@ fn skip_pure(
         .copied();
     let recurring_id = recurring_id.ok_or("its recurring todo was not imported")?;
     let date = valid_date_pure(record, "skipDate")?;
-    if !seen.insert((recurring_id, date.clone())) {
+    if seen.contains(&(recurring_id, date.clone())) {
         return Err("it is listed twice".to_owned());
     }
     Ok(SkipRecord { recurring_id, date })
@@ -74,7 +74,7 @@ fn skip_pure(
 fn todo_pure(
     record: &Value,
     references: &References,
-    seen: &mut Instances,
+    seen: &Instances,
 ) -> Result<TodoRecord, String> {
     let is_completed = flag_pure(record, "isCompleted");
     let reference = integer_pure(record, "recurringTodoRef");
@@ -93,14 +93,14 @@ fn todo_pure(
         is_rolled_over: flag_pure(record, "isRolledOver"),
     };
     if let Some(recurring_id) = recurring_id
-        && !seen.insert((recurring_id, todo.instance_date.clone()))
+        && seen.contains(&(recurring_id, todo.instance_date.clone()))
     {
         return Err("its recurring todo already has one on this date".to_owned());
     }
     Ok(todo)
 }
 
-fn read_todos_pure(data: &Value, records: &mut Records) -> Result<(), String> {
+fn read_todos_pure(data: &Value, mut records: Records) -> Result<Records, String> {
     let mut references = References::new();
     for record in section_pure(data, "recurringTodos")? {
         let id = count_pure(&records.todos.recurring) + 1;
@@ -118,8 +118,11 @@ fn read_todos_pure(data: &Value, records: &mut Records) -> Result<(), String> {
     }
     let mut skipped = Instances::new();
     for record in section_pure(data, "skipRecurring")? {
-        match skip_pure(record, &references, &mut skipped) {
-            Ok(skip) => records.todos.skips.push(skip),
+        match skip_pure(record, &references, &skipped) {
+            Ok(skip) => {
+                skipped.insert((skip.recurring_id, skip.date.clone()));
+                records.todos.skips.push(skip);
+            }
             Err(reason) => {
                 records
                     .warnings
@@ -130,13 +133,17 @@ fn read_todos_pure(data: &Value, records: &mut Records) -> Result<(), String> {
     let mut stored = Instances::new();
     let mut todos = Vec::new();
     for record in section_pure(data, "todos")? {
-        match todo_pure(record, &references, &mut stored) {
-            Ok(todo) => todos.push((integer_pure(record, "position"), todo)),
+        match todo_pure(record, &references, &stored) {
+            Ok(todo) => {
+                let instance = todo.recurring_id.map(|id| (id, todo.instance_date.clone()));
+                stored.extend(instance);
+                todos.push((integer_pure(record, "position"), todo));
+            }
             Err(reason) => records.warnings.push(warning_pure("todo", record, &reason)),
         }
     }
     records.todos.todos = by_position_pure(todos, |todo, position| todo.position = position);
-    Ok(())
+    Ok(records)
 }
 
 pub fn warning_pure(kind: &str, record: &Value, reason: &str) -> String {
@@ -158,7 +165,10 @@ fn item_pure(record: &Value) -> Result<ListItemRecord, String> {
     })
 }
 
-fn list_pure(record: &Value, warnings: &mut Vec<String>) -> Result<ListRecord, String> {
+type Read<Record> = Result<(Record, Vec<String>), String>;
+
+fn list_pure(record: &Value) -> Read<ListRecord> {
+    let mut warnings = Vec::new();
     let name = valid_text_pure(text_pure(record, "listName"), LIST_NAME)?;
     let mut items = Vec::new();
     for item in section_pure(record, "todos")? {
@@ -167,11 +177,12 @@ fn list_pure(record: &Value, warnings: &mut Vec<String>) -> Result<ListRecord, S
             Err(reason) => warnings.push(warning_pure("list todo", item, &reason)),
         }
     }
-    Ok(ListRecord {
+    let list = ListRecord {
         id: 0,
         name,
         items: placed_items_pure(items),
-    })
+    };
+    Ok((list, warnings))
 }
 
 fn step_pure(record: &Value) -> Result<StepRecord, String> {
@@ -191,10 +202,11 @@ fn step_pure(record: &Value) -> Result<StepRecord, String> {
     })
 }
 
-fn schedule_pure(record: &Value, days: &mut BTreeSet<i64>) -> Result<ScheduleRecord, String> {
+fn schedule_pure(record: &Value, days: &BTreeSet<i32>) -> Result<ScheduleRecord, String> {
     let day = integer_pure(record, "dayOfWeek").filter(|day| (0..=6).contains(day));
     let day = day.ok_or("Day of week must be between 0 (Sunday) and 6 (Saturday)")?;
-    if !days.insert(day) {
+    let day_of_week = i32::try_from(day).expect("days are bounded");
+    if days.contains(&day_of_week) {
         return Err("Day of week must not repeat".to_owned());
     }
     let prompt_time = optional_text_pure(record, "promptTime");
@@ -204,14 +216,14 @@ fn schedule_pure(record: &Value, days: &mut BTreeSet<i64>) -> Result<ScheduleRec
     {
         return Err("promptTime is not a valid time".to_owned());
     }
-    let day_of_week = i32::try_from(day).expect("days are bounded");
     Ok(ScheduleRecord {
         day_of_week,
         prompt_time,
     })
 }
 
-fn routine_pure(record: &Value, warnings: &mut Vec<String>) -> Result<RoutineRecord, String> {
+fn routine_pure(record: &Value) -> Read<RoutineRecord> {
+    let mut warnings = Vec::new();
     let name = valid_text_pure(text_pure(record, "name"), ROUTINE_NAME)?;
     let mut steps = Vec::new();
     for step in section_pure(record, "steps")? {
@@ -223,37 +235,46 @@ fn routine_pure(record: &Value, warnings: &mut Vec<String>) -> Result<RoutineRec
     let mut days = BTreeSet::new();
     let mut schedules = Vec::new();
     for schedule in section_pure(record, "schedules")? {
-        match schedule_pure(schedule, &mut days) {
-            Ok(schedule) => schedules.push(schedule),
+        match schedule_pure(schedule, &days) {
+            Ok(schedule) => {
+                days.insert(schedule.day_of_week);
+                schedules.push(schedule);
+            }
             Err(reason) => warnings.push(format!("Failed to import routine schedule: {reason}")),
         }
     }
     let steps = by_position_pure(steps, |step, position| step.position = position);
-    Ok(RoutineRecord {
+    let routine = RoutineRecord {
         id: 0,
         name,
         steps,
         schedules,
-    })
+    };
+    Ok((routine, warnings))
 }
 
 pub fn todue_records_pure(user_id: i32, data: &Value) -> Result<Records, String> {
     if !data.is_object() {
         return Err(messages::NOT_AN_OBJECT.to_owned());
     }
-    let mut records = empty_records_pure(user_id);
-    read_todos_pure(data, &mut records)?;
+    let mut records = read_todos_pure(data, empty_records_pure(user_id))?;
     for record in section_pure(data, "laterLists")? {
-        match list_pure(record, &mut records.warnings) {
-            Ok(list) => records.lists.lists.push(list),
+        match list_pure(record) {
+            Ok((list, warnings)) => {
+                records.lists.lists.push(list);
+                records.warnings.extend(warnings);
+            }
             Err(reason) => records
                 .warnings
                 .push(warning_pure("later list", record, &reason)),
         }
     }
     for record in section_pure(data, "routines")? {
-        match routine_pure(record, &mut records.warnings) {
-            Ok(routine) => records.routines.routines.push(routine),
+        match routine_pure(record) {
+            Ok((routine, warnings)) => {
+                records.routines.routines.push(routine);
+                records.warnings.extend(warnings);
+            }
             Err(reason) => records
                 .warnings
                 .push(warning_pure("routine", record, &reason)),

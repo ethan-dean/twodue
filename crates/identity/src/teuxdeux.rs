@@ -59,13 +59,13 @@ fn text_with_details_pure(record: &Value) -> Result<String, String> {
     valid_text_pure(text, ITEM_TEXT)
 }
 
-fn read_recurring_pure(reader: &mut Reader, record: &Value) {
+fn read_recurring_pure(mut reader: Reader, record: &Value) -> Reader {
     let rule = text_pure(record, "recurrence_rule");
     let Some(recurrence) = recurrence_pure(&rule) else {
         let rule = quoted_pure(&rule);
         let warning = format!("Skipped recurring todo with unsupported recurrence rule: {rule}");
         reader.records.warnings.push(warning);
-        return;
+        return reader;
     };
     let text = match valid_text_pure(text_pure(record, "text"), ITEM_TEXT) {
         Ok(text) => text,
@@ -74,7 +74,7 @@ fn read_recurring_pure(reader: &mut Reader, record: &Value) {
                 .records
                 .warnings
                 .push(warning_pure("recurring todo", record, &reason));
-            return;
+            return reader;
         }
     };
     let id = count_pure(&reader.records.todos.recurring) + 1;
@@ -90,16 +90,17 @@ fn read_recurring_pure(reader: &mut Reader, record: &Value) {
     if let Some(reference) = optional_text_pure(record, "id") {
         reader.recurring_ids.insert(reference, id);
     }
+    reader
 }
 
-fn calendar_todo_pure(reader: &mut Reader, record: &Value) -> Result<TodoRecord, String> {
+fn calendar_todo_pure(reader: &Reader, record: &Value) -> Result<TodoRecord, String> {
     let date = date_pure(&text_pure(record, "current_date"), reader.today).to_string();
     let is_completed = flag_pure(record, "done");
     let reference = optional_text_pure(record, "recurring_todo_id");
     let recurring_id = reference.and_then(|id| reader.recurring_ids.get(&id).copied());
     let text = text_with_details_pure(record)?;
     if let Some(id) = recurring_id
-        && !reader.instances.insert((id, date.clone()))
+        && reader.instances.contains(&(id, date.clone()))
     {
         return Err("its recurring todo already has one on this date".to_owned());
     }
@@ -116,11 +117,15 @@ fn calendar_todo_pure(reader: &mut Reader, record: &Value) -> Result<TodoRecord,
     })
 }
 
-fn read_calendar_pure(reader: &mut Reader, workspace: &Value) -> Result<(), String> {
+fn read_calendar_pure(mut reader: Reader, workspace: &Value) -> Result<Reader, String> {
     let mut todos = Vec::new();
     for record in section_pure(workspace, "calendar_todos")? {
-        match calendar_todo_pure(reader, record) {
-            Ok(todo) => todos.push((integer_pure(record, "position"), todo)),
+        match calendar_todo_pure(&reader, record) {
+            Ok(todo) => {
+                let instance = todo.recurring_id.map(|id| (id, todo.instance_date.clone()));
+                reader.instances.extend(instance);
+                todos.push((integer_pure(record, "position"), todo));
+            }
             Err(reason) => {
                 reader
                     .records
@@ -132,7 +137,7 @@ fn read_calendar_pure(reader: &mut Reader, workspace: &Value) -> Result<(), Stri
     let offset = count_pure(&reader.records.todos.todos);
     let placed = by_position_pure(todos, |todo, position| todo.position = offset + position);
     reader.records.todos.todos.extend(placed);
-    Ok(())
+    Ok(reader)
 }
 
 fn list_todo_pure(record: &Value, now: DateTime<Utc>) -> Result<ListItemRecord, String> {
@@ -146,38 +151,42 @@ fn list_todo_pure(record: &Value, now: DateTime<Utc>) -> Result<ListItemRecord, 
     })
 }
 
-fn list_pure(reader: &mut Reader, set_name: &str, record: &Value) -> Result<ListRecord, String> {
+type ReadList = Result<(ListRecord, Vec<String>), String>;
+
+fn list_pure(set_name: &str, record: &Value, now: DateTime<Utc>) -> ReadList {
+    let mut warnings = Vec::new();
     let name = optional_text_pure(record, "name").unwrap_or_else(|| UNTITLED.to_owned());
     let name = valid_text_pure(format!("{set_name}: {name}"), LIST_NAME)?;
     let mut items = Vec::new();
     for item in section_pure(record, "todos")? {
-        match list_todo_pure(item, reader.now) {
+        match list_todo_pure(item, now) {
             Ok(read) => items.push((integer_pure(item, "position"), read)),
             Err(reason) => {
-                reader
-                    .records
-                    .warnings
-                    .push(warning_pure("list todo", item, &reason));
+                warnings.push(warning_pure("list todo", item, &reason));
             }
         }
     }
-    Ok(ListRecord {
+    let list = ListRecord {
         id: 0,
         name,
         items: placed_items_pure(items),
-    })
+    };
+    Ok((list, warnings))
 }
 
-fn read_workspace_pure(reader: &mut Reader, workspace: &Value) -> Result<(), String> {
+fn read_workspace_pure(mut reader: Reader, workspace: &Value) -> Result<Reader, String> {
     for record in section_pure(workspace, "recurring_todos")? {
-        read_recurring_pure(reader, record);
+        reader = read_recurring_pure(reader, record);
     }
-    read_calendar_pure(reader, workspace)?;
+    reader = read_calendar_pure(reader, workspace)?;
     for set in section_pure(workspace, "list_sets")? {
         let set_name = optional_text_pure(set, "name").unwrap_or_else(|| UNTITLED.to_owned());
         for record in section_pure(set, "lists")? {
-            match list_pure(reader, &set_name, record) {
-                Ok(list) => reader.records.lists.lists.push(list),
+            match list_pure(&set_name, record, reader.now) {
+                Ok((list, warnings)) => {
+                    reader.records.lists.lists.push(list);
+                    reader.records.warnings.extend(warnings);
+                }
                 Err(reason) => {
                     reader
                         .records
@@ -187,7 +196,7 @@ fn read_workspace_pure(reader: &mut Reader, workspace: &Value) -> Result<(), Str
             }
         }
     }
-    Ok(())
+    Ok(reader)
 }
 
 pub fn teuxdeux_records_pure(
@@ -212,7 +221,7 @@ pub fn teuxdeux_records_pure(
         now,
     };
     for workspace in workspaces {
-        read_workspace_pure(&mut reader, workspace).map_err(failed)?;
+        reader = read_workspace_pure(reader, workspace).map_err(failed)?;
     }
     Ok(reader.records)
 }
