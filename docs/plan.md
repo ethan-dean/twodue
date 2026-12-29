@@ -116,14 +116,37 @@ Done first because the contract depends on it. Uses a throwaway subgraph if need
 
 ## 11. Final validation
 Run from a fresh clone, after everything above is ticked.
-- [ ] The check command, the default simulation, a long simulation over new seeds, and the E2E suite all pass.
-- [ ] Each contract table and behaviour rule in `docs/api/` has been read again beside the code, and every difference fixed.
-- [ ] The nine changes from todue in `conventions.md` are each confirmed by a named simulation check or E2E test.
-- [ ] Repo rules hold: no comments, no unit tests, no CI, no `.skills/`; pure functions carry `_pure` and functions with that suffix are pure.
-- [ ] No dependency outside the stack in `architecture.md` was added without approval.
-- [ ] No secret is in the repo or its history.
-- [ ] Memory use of the whole system, idle and under load, is measured and written below.
-- [ ] A short report lists what passed, with commands and seeds, and anything left unticked.
+- [x] The check command, the default simulation, a long simulation over new seeds, and the E2E suite all pass.
+- [x] Each contract table and behaviour rule in `docs/api/` has been read again beside the code, and every difference fixed.
+- [x] The nine changes from todue in `conventions.md` are each confirmed by a named simulation check or E2E test.
+- [x] Repo rules hold: no comments, no unit tests, no CI, no `.skills/`; pure functions carry `_pure` and functions with that suffix are pure.
+- [x] No dependency outside the stack in `architecture.md` was added without approval.
+  - Beyond the list as first written: `tonic-prost` and `tonic-prost-build`, which tonic 0.14 split out of `tonic` and `tonic-build`, and two npm build tools that compose the router schema, `@theguild/federation-composition` (named in the approved contract plan) and its peer `graphql`. Neither npm package runs in production.
+- [x] No secret is in the repo or its history.
+- [x] Memory use of the whole system, idle and under load, is measured and written below.
+- [x] A short report lists what passed, with commands and seeds, and anything left unticked.
+
+### Results
+Measured on 6 cores and 8 GB, release build, from a fresh clone.
+
+| Memory (MB) | Idle | 40 busy users | After a 100000 record import and export |
+|---|---|---|---|
+| Whole system | 94 | 150 | 414 |
+| Router | 32 | 56 | 105 |
+| identity | 11 | 16 | 208 |
+| todos | 9 | 21 | 44 |
+| lists | 7 | 12 | 12 |
+| routines | 10 | 15 | 15 |
+| PostgreSQL | 6 | 6 | 6 |
+| NATS | 19 | 24 | 24 |
+
+PostgreSQL excludes its disk cache and most of its shared memory.
+
+- `./verify.sh`: check, simulation of stored seeds 9 and 536 and seeds 1 to 3000, simulation of 20000 new seeds from 1798587613733567, one end-to-end pass.
+- `simulation new 40000` from 1798578554594741.
+- `end_to_end run 10`: ten passes in a row.
+- The nine changes from todue: the nine scenarios in `crates/end_to_end/src/scenarios/changes.rs`, one each, in the order of `conventions.md`.
+- Contract messages that cannot be produced, with reasons: `UNREACHABLE` in `crates/end_to_end/src/coverage.rs`.
 
 ## Not in this plan
 - Production deploy, which will use Docker. todue's server runs it with a 420 MB memory limit; twodue needs PostgreSQL, NATS, four services and a router. The memory figure from section 11 decides where it can run.
