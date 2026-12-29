@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package twodue;
+
+message UserRequest {
+  int32 user_id = 1;
+}
+
+message TimezoneReply {
+  int32 user_id = 1;
+  string timezone = 2;
+  int64 version = 3;
+}
+
+service Timezones {
+  rpc Get(UserRequest) returns (TimezoneReply);
+}
+
+message ImportReply {}
+
+message RecurringRecord {
+  int32 id = 1;
+  string text = 2;
+  string recurrence_type = 3;
+  string start_date = 4;
+  optional string end_date = 5;
+}
+
+message SkipRecord {
+  int32 recurring_id = 1;
+  string date = 2;
+}
+
+message TodoRecord {
+  int32 id = 1;
+  string text = 2;
+  string assigned_date = 3;
+  string instance_date = 4;
+  int32 position = 5;
+  optional int32 recurring_id = 6;
+  bool is_completed = 7;
+  optional string completed_at = 8;
+  bool is_rolled_over = 9;
+}
+
+message TodosData {
+  int32 user_id = 1;
+  repeated RecurringRecord recurring = 2;
+  repeated SkipRecord skips = 3;
+  repeated TodoRecord todos = 4;
+}
+
+service TodosTransfer {
+  rpc Export(UserRequest) returns (TodosData);
+  rpc Import(TodosData) returns (ImportReply);
+}
+
+message ListItemRecord {
+  int32 id = 1;
+  string text = 2;
+  bool is_completed = 3;
+  optional string completed_at = 4;
+  int32 position = 5;
+}
+
+message ListRecord {
+  int32 id = 1;
+  string name = 2;
+  repeated ListItemRecord items = 3;
+}
+
+message ListsData {
+  int32 user_id = 1;
+  repeated ListRecord lists = 2;
+}
+
+service ListsTransfer {
+  rpc Export(UserRequest) returns (ListsData);
+  rpc Import(ListsData) returns (ImportReply);
+}
+
+message StepRecord {
+  int32 id = 1;
+  string text = 2;
+  optional string notes = 3;
+  int32 position = 4;
+}
+
+message ScheduleRecord {
+  int32 day_of_week = 1;
+  optional string prompt_time = 2;
+}
+
+message RoutineRecord {
+  int32 id = 1;
+  string name = 2;
+  repeated StepRecord steps = 3;
+  repeated ScheduleRecord schedules = 4;
+}
+
+message RoutinesData {
+  int32 user_id = 1;
+  repeated RoutineRecord routines = 2;
+}
+
+service RoutinesTransfer {
+  rpc Export(UserRequest) returns (RoutinesData);
+  rpc Import(RoutinesData) returns (ImportReply);
+}

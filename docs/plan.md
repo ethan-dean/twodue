@@ -11,28 +11,28 @@ Requirements for the Rust backend. The contract in `docs/api/`, `architecture.md
 - `CLAUDE.md` applies throughout.
 
 ## 1. Workspace
-- [ ] One Cargo workspace holds the four services, the shared code, the simulation and the E2E suite.
-- [ ] A clean checkout builds with no database, NATS or router running.
-- [ ] Formatting, clippy and all warnings are enforced as errors by one check command.
-- [ ] Direct clock, random, spawn and sleep calls outside the real adapters fail that check.
-- [ ] A comment in any source, schema, proto, SQL or config file fails that check.
-- [ ] One command starts the whole system locally (PostgreSQL, NATS, four services, router) from empty state, and one stops it and leaves nothing running. No containers.
-- [ ] Every setting comes from the environment, is validated at startup, and a missing one stops the process with its name. `.env.example` lists them all.
-- [ ] Build output stays small enough for this machine (under 9 GB of free disk).
+- [x] One Cargo workspace holds the four services, the shared code, the simulation and the E2E suite.
+- [x] A clean checkout builds with no database, NATS or router running.
+- [x] Formatting, clippy and all warnings are enforced as errors by one check command.
+- [x] Direct clock, random, spawn and sleep calls outside the real adapters fail that check.
+- [x] A comment in any source, schema, proto, SQL or config file fails that check.
+- [x] One command starts the whole system locally (PostgreSQL, NATS, four services, router) from empty state, and one stops it and leaves nothing running. Docker is not needed for this.
+- [x] Every setting comes from the environment, is validated at startup, and a missing one stops the process with its name. `.env.example` lists them all.
+- [x] Build output stays small enough for this machine (under 9 GB of free disk).
 
 ## 2. Router proof
 Done first because the contract depends on it. Uses a throwaway subgraph if needed.
-- [ ] The Hive Router version is pinned and its download is checksum verified.
-- [ ] The four schemas compose, and the router serves the result from a local file.
-- [ ] Subgraph error messages and `extensions.code` reach the client unchanged. Masking is on by default.
-- [ ] A subscription event travels from a subgraph through the router to a `graphql-ws` client.
-- [ ] A token in `connection_init` authenticates a subscription.
-- [ ] A token signed by a test key and served by JWKS is accepted, and the user id reaches the subgraph for queries, mutations and subscriptions.
-- [ ] A client cannot set the user id itself by sending the header or extension the router uses.
-- [ ] Public operations work with no token. The result of sending an expired token to `login` is known and does not lock a user out.
-- [ ] Missing, invalid and expired tokens give the client `UNAUTHENTICATED`. If the router uses another code, `conventions.md` states what the client sees.
-- [ ] A request just under 10 MB is accepted. The router's own limit (default 2 MB) sits above 10 MB so the contract's import message is the one returned.
-- [ ] `architecture.md` and `conventions.md` match what was found.
+- [x] The Hive Router version is pinned and its download is checksum verified.
+- [x] The four schemas compose, and the router serves the result from a local file.
+- [x] Subgraph error messages and `extensions.code` reach the client unchanged. Masking is on by default.
+- [x] A subscription event travels from a subgraph through the router to a `graphql-ws` client.
+- [x] A token in `connection_init` authenticates a subscription.
+- [x] A token signed by a test key and served by JWKS is accepted, and the user id reaches the subgraph for queries, mutations and subscriptions.
+- [x] A client cannot set the user id itself by sending the header or extension the router uses.
+- [x] Public operations work with no token. The result of sending an expired token to `login` is known and does not lock a user out.
+- [x] Missing, invalid and expired tokens give the client `UNAUTHENTICATED`. If the router uses another code, `conventions.md` states what the client sees.
+- [x] A request just under 10 MB is accepted. The router's own limit (default 2 MB) sits above 10 MB so the contract's import message is the one returned.
+- [x] `architecture.md` and `conventions.md` match what was found.
 
 ## 3. Shared foundations
 - [ ] Time, randomness, database, NATS, gRPC and email sit behind traits, each with a real and a simulated implementation.
@@ -125,6 +125,6 @@ Run from a fresh clone, after everything above is ticked.
 - [ ] A short report lists what passed, with commands and seeds, and anything left unticked.
 
 ## Not in this plan
-- Production deploy. todue's server runs it with a 420 MB memory limit; twodue needs PostgreSQL, NATS, four services and a router. The memory figure from section 11 decides where it can run.
+- Production deploy, which will use Docker. todue's server runs it with a 420 MB memory limit; twodue needs PostgreSQL, NATS, four services and a router. The memory figure from section 11 decides where it can run.
 - Moving `web/` and `mobile/` into this repo and onto the new API.
 - Moving real user data, and sending real email through Resend.

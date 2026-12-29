@@ -28,6 +28,10 @@ GraphQL `errors[0].message` carries todue's string. `errors[0].extensions.code`:
 
 Invalid input returns `BAD_REQUEST` with a message naming the problem.
 
+The message for `UNAUTHENTICATED` is `Authentication required`. A subscription without a valid token receives it as a `next` message holding the error, followed by `complete`; the socket stays open.
+
+The router itself rejects malformed or oversized operations before any service sees them, with its own codes, for example `PAYLOAD_TOO_LARGE_CONTENT_LENGTH` over 12 MB. Clients treat any other code like `BAD_REQUEST`.
+
 ## Events
 Each subscription delivers `{ type, data, timestamp }`, the shape of today's WebSocket message. Clients refetch; events carry no records. Events are sent only after commit.
 

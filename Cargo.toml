@@ -1,0 +1,67 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+foundation = { path = "crates/foundation" }
+contracts = { path = "crates/contracts" }
+identity = { path = "crates/identity" }
+todos = { path = "crates/todos" }
+lists = { path = "crates/lists" }
+routines = { path = "crates/routines" }
+workbench = { path = "crates/workbench" }
+arc-swap = "1.9"
+argon2 = "0.6"
+async-graphql = "7.2"
+async-graphql-axum = "7.2"
+async-nats = { version = "0.53", default-features = false, features = ["jetstream", "ring"] }
+async-trait = "0.1"
+axum = { version = "0.8", features = ["ws"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10"
+futures = "0.3"
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
+metrics = "0.25"
+prost = "0.14"
+rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+rsa = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "chrono", "macros", "migrate"] }
+tokio = { version = "1.55", features = ["full"] }
+tokio-tungstenite = "0.29"
+tonic = "0.14"
+tonic-prost = "0.14"
+tonic-prost-build = "0.14"
+tracing = "0.1"
+
+[workspace.lints.rust]
+warnings = "deny"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+disallowed_methods = "deny"
+disallowed_types = "deny"
+too_many_lines = "deny"
+unwrap_used = "deny"
+
+[profile.dev]
+panic = "abort"
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+strip = true
+lto = "thin"

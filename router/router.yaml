@@ -1,0 +1,95 @@
+supergraph:
+  source: file
+  path: ./supergraph.graphql
+http:
+  graphql_endpoint: /graphql
+  shutdown_timeout: 10s
+limits:
+  max_request_body_size: 12MB
+  max_request_header_size: 16KiB
+  max_depth:
+    n: 10
+  max_aliases:
+    n: 30
+  max_tokens:
+    n: 4000
+  max_directives:
+    n: 10
+introspection: false
+error_masking:
+  all:
+    enabled: false
+    extensions:
+      mode: allow
+      keys:
+        - code
+jwt:
+  enabled: true
+  require_authentication: false
+  allowed_algorithms:
+    - RS256
+  jwks_providers:
+    - source: remote
+      url:
+        from_env: IDENTITY_JWKS_URL
+      prefetch: true
+      polling_interval: 5m
+      refresh_on_unknown_kid: 10s
+headers:
+  all:
+    request:
+      - insert:
+          name: x-user-id
+          expression: 'if .request.jwt.authenticated == true { .request.jwt.claims.sub } else { "" }'
+websocket:
+  enabled: true
+  path: /ws
+  headers:
+    source: connection
+subscriptions:
+  enabled: true
+  websocket:
+    all:
+      path: /ws
+traffic_shaping:
+  router:
+    request_timeout: 90s
+    body_read_timeout: 30s
+    max_long_lived_clients: 1000
+  all:
+    dedupe_enabled: false
+    request_timeout: 90s
+override_subgraph_urls:
+  subgraphs:
+    identity:
+      url:
+        from_env: IDENTITY_HTTP_URL
+    todos:
+      url:
+        from_env: TODOS_HTTP_URL
+    lists:
+      url:
+        from_env: LISTS_HTTP_URL
+    routines:
+      url:
+        from_env: ROUTINES_HTTP_URL
+cors:
+  enabled: true
+  policies:
+    - origins:
+        - https://todue.ethandean.dev
+        - https://www.todue.ethandean.dev
+        - http://localhost:5173
+        - http://localhost:3000
+        - http://127.0.0.1:5173
+        - http://127.0.0.1:3000
+      methods:
+        - GET
+        - POST
+        - OPTIONS
+      allow_headers:
+        - authorization
+        - content-type
+      max_age: 3600
+log:
+  level: error

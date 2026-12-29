@@ -1,0 +1,351 @@
+schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url: "https://specs.apollo.dev/join/v0.4", for: EXECUTION) {
+  query: Query
+  mutation: Mutation
+  subscription: Subscription
+}
+
+directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+
+directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+
+directive @join__field(graph: join__Graph, requires: join__FieldSet, provides: join__FieldSet, type: String, external: Boolean, override: String, usedOverridden: Boolean, overrideLabel: String) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+directive @join__implements(graph: join__Graph!, interface: String!) repeatable on OBJECT | INTERFACE
+
+directive @join__type(graph: join__Graph!, key: join__FieldSet, extension: Boolean! = false, resolvable: Boolean! = true, isInterfaceObject: Boolean! = false) repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT | SCALAR
+
+directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on UNION
+
+scalar join__FieldSet
+
+directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+
+scalar link__Import
+
+enum link__Purpose {
+  SECURITY
+  EXECUTION
+}
+
+enum join__Graph {
+  IDENTITY @join__graph(name: "identity", url: "http://identity/graphql")
+  LISTS @join__graph(name: "lists", url: "http://lists/graphql")
+  ROUTINES @join__graph(name: "routines", url: "http://routines/graphql")
+  TODOS @join__graph(name: "todos", url: "http://todos/graphql")
+}
+
+scalar Date @join__type(graph: IDENTITY) @join__type(graph: ROUTINES) @join__type(graph: TODOS)
+
+scalar DateTime @join__type(graph: IDENTITY) @join__type(graph: LISTS) @join__type(graph: ROUTINES) @join__type(graph: TODOS)
+
+scalar JSON @join__type(graph: IDENTITY) @join__type(graph: ROUTINES)
+
+scalar Time @join__type(graph: ROUTINES)
+
+type User @join__type(graph: IDENTITY, key: "id") @join__type(graph: TODOS, key: "id") {
+  id: Int!
+  email: String! @join__field(graph: IDENTITY)
+  timezone: String! @join__field(graph: IDENTITY)
+  accentColor: String @join__field(graph: IDENTITY)
+  createdAt: DateTime! @join__field(graph: IDENTITY)
+  updatedAt: DateTime! @join__field(graph: IDENTITY)
+  lastRolloverDate: DateTime @join__field(graph: TODOS)
+}
+
+type AuthPayload @join__type(graph: IDENTITY) {
+  token: String!
+  user: User!
+}
+
+type RegistrationPayload @join__type(graph: IDENTITY) {
+  message: String!
+  email: String!
+}
+
+type MessageResult @join__type(graph: IDENTITY) @join__type(graph: LISTS) @join__type(graph: ROUTINES) @join__type(graph: TODOS) {
+  message: String!
+}
+
+type ImportStats @join__type(graph: IDENTITY) {
+  todosImported: Int!
+  recurringTodosImported: Int!
+  laterListsImported: Int!
+  laterListTodosImported: Int!
+  routinesImported: Int!
+  routineStepsImported: Int!
+  skipRecurringImported: Int!
+  warnings: [String!]!
+}
+
+type ImportResult @join__type(graph: IDENTITY) {
+  success: Boolean!
+  message: String!
+  stats: ImportStats
+}
+
+type Query @join__type(graph: IDENTITY) @join__type(graph: LISTS) @join__type(graph: ROUTINES) @join__type(graph: TODOS) {
+  me: User! @join__field(graph: IDENTITY)
+  currentDate: Date! @join__field(graph: IDENTITY)
+  timezones: [String!]! @join__field(graph: IDENTITY)
+  exportData: JSON! @join__field(graph: IDENTITY)
+  laterLists: [LaterList!]! @join__field(graph: LISTS)
+  laterListTodos(listId: Int!): [LaterListTodo!]! @join__field(graph: LISTS)
+  routines: [Routine!]! @join__field(graph: ROUTINES)
+  routine(id: Int!): RoutineDetail! @join__field(graph: ROUTINES)
+  pendingRoutinePrompts: [PendingRoutinePrompt!]! @join__field(graph: ROUTINES)
+  activeRoutineExecution(routineId: Int!): RoutineCompletion @join__field(graph: ROUTINES)
+  routineAnalytics(routineId: Int!, startDate: Date!, endDate: Date!): RoutineAnalytics! @join__field(graph: ROUTINES)
+  routineHistory(routineId: Int!, startDate: Date!, endDate: Date!): [RoutineHistory!]! @join__field(graph: ROUTINES)
+  todos(date: Date, startDate: Date, endDate: Date): [Todo!]! @join__field(graph: TODOS)
+}
+
+type Mutation @join__type(graph: IDENTITY) @join__type(graph: LISTS) @join__type(graph: ROUTINES) @join__type(graph: TODOS) {
+  register(email: String!, password: String!, timezone: String): RegistrationPayload! @join__field(graph: IDENTITY)
+  login(email: String!, password: String!): AuthPayload! @join__field(graph: IDENTITY)
+  requestPasswordReset(email: String!): MessageResult! @join__field(graph: IDENTITY)
+  resetPassword(token: String!, newPassword: String!): MessageResult! @join__field(graph: IDENTITY)
+  verifyEmail(token: String!): MessageResult! @join__field(graph: IDENTITY)
+  updateTimezone(timezone: String!): User! @join__field(graph: IDENTITY)
+  updateAccentColor(accentColor: String): User! @join__field(graph: IDENTITY)
+  importData(format: ImportFormat!, data: JSON!): ImportResult! @join__field(graph: IDENTITY)
+  createLaterList(listName: String!): LaterList! @join__field(graph: LISTS)
+  updateLaterListName(id: Int!, listName: String!): LaterList! @join__field(graph: LISTS)
+  deleteLaterList(id: Int!): MessageResult! @join__field(graph: LISTS)
+  createLaterListTodo(listId: Int!, text: String!, position: Int): LaterListTodo! @join__field(graph: LISTS)
+  updateLaterListTodoText(listId: Int!, id: Int!, text: String!): LaterListTodo! @join__field(graph: LISTS)
+  updateLaterListTodoPosition(listId: Int!, id: Int!, position: Int!): LaterListTodo! @join__field(graph: LISTS)
+  completeLaterListTodo(listId: Int!, id: Int!): LaterListTodo! @join__field(graph: LISTS)
+  uncompleteLaterListTodo(listId: Int!, id: Int!): LaterListTodo! @join__field(graph: LISTS)
+  deleteLaterListTodo(listId: Int!, id: Int!): MessageResult! @join__field(graph: LISTS)
+  createRoutine(name: String!): Routine! @join__field(graph: ROUTINES)
+  updateRoutineName(id: Int!, name: String!): Routine! @join__field(graph: ROUTINES)
+  deleteRoutine(id: Int!): MessageResult! @join__field(graph: ROUTINES)
+  createRoutineStep(routineId: Int!, text: String!, notes: String, position: Int): RoutineStep! @join__field(graph: ROUTINES)
+  updateRoutineStepText(routineId: Int!, stepId: Int!, text: String!): RoutineStep! @join__field(graph: ROUTINES)
+  updateRoutineStepNotes(routineId: Int!, stepId: Int!, notes: String): RoutineStep! @join__field(graph: ROUTINES)
+  updateRoutineStepPosition(routineId: Int!, stepId: Int!, position: Int!): RoutineStep! @join__field(graph: ROUTINES)
+  deleteRoutineStep(routineId: Int!, stepId: Int!): MessageResult! @join__field(graph: ROUTINES)
+  setRoutineSchedules(routineId: Int!, schedules: [RoutineScheduleInput!]): [RoutineSchedule!]! @join__field(graph: ROUTINES)
+  dismissRoutinePrompt(routineId: Int!): MessageResult! @join__field(graph: ROUTINES)
+  quickCompleteRoutine(routineId: Int!, completedStepIds: [Int!]): RoutineCompletion! @join__field(graph: ROUTINES)
+  startRoutine(routineId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
+  completeRoutineStep(completionId: Int!, stepId: Int!, action: String!): RoutineStepCompletion! @join__field(graph: ROUTINES)
+  finishRoutineExecution(completionId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
+  abandonRoutineExecution(completionId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
+  createTodo(text: String!, assignedDate: Date!, position: Int): Todo! @join__field(graph: TODOS)
+  updateTodoText(id: Int!, text: String!): Todo! @join__field(graph: TODOS)
+  updateTodoPosition(id: Int!, position: Int!): Todo! @join__field(graph: TODOS)
+  updateTodoAssignedDate(id: Int!, toDate: Date!): Todo! @join__field(graph: TODOS)
+  completeTodo(id: Int!): Todo! @join__field(graph: TODOS)
+  uncompleteTodo(id: Int!): Todo! @join__field(graph: TODOS)
+  deleteTodo(id: Int!, deleteAllFuture: Boolean): MessageResult! @join__field(graph: TODOS)
+  completeVirtualTodo(recurringTodoId: Int!, instanceDate: Date!): Todo! @join__field(graph: TODOS)
+  updateVirtualTodoText(recurringTodoId: Int!, instanceDate: Date!, text: String!): Todo! @join__field(graph: TODOS)
+  updateVirtualTodoPosition(recurringTodoId: Int!, instanceDate: Date!, position: Int!): Todo! @join__field(graph: TODOS)
+  updateVirtualTodoAssignedDate(recurringTodoId: Int!, instanceDate: Date!, toDate: Date!): Todo! @join__field(graph: TODOS)
+  deleteVirtualTodo(recurringTodoId: Int!, instanceDate: Date!, deleteAllFuture: Boolean): MessageResult! @join__field(graph: TODOS)
+}
+
+type LaterList @join__type(graph: LISTS) {
+  id: Int!
+  listName: String!
+}
+
+type LaterListTodo @join__type(graph: LISTS) {
+  id: Int!
+  text: String!
+  isCompleted: Boolean!
+  completedAt: DateTime
+  position: Int!
+}
+
+type LaterListEventData @join__type(graph: LISTS) {
+  listId: Int
+  action: LaterListAction!
+}
+
+type LaterListEvent @join__type(graph: LISTS) {
+  type: LaterListEventType!
+  data: LaterListEventData!
+  timestamp: DateTime!
+}
+
+type Subscription @join__type(graph: LISTS) @join__type(graph: ROUTINES) @join__type(graph: TODOS) {
+  laterListEvents: LaterListEvent! @join__field(graph: LISTS)
+  routineEvents: RoutineEvent! @join__field(graph: ROUTINES)
+  todoEvents: TodoEvent! @join__field(graph: TODOS)
+}
+
+type Routine @join__type(graph: ROUTINES) {
+  id: Int!
+  name: String!
+  stepCount: Int!
+}
+
+type RoutineStep @join__type(graph: ROUTINES) {
+  id: Int!
+  text: String!
+  notes: String
+  position: Int!
+}
+
+type RoutineSchedule @join__type(graph: ROUTINES) {
+  id: Int!
+  dayOfWeek: Int!
+  promptTime: Time
+}
+
+type RoutineDetail @join__type(graph: ROUTINES) {
+  id: Int!
+  name: String!
+  steps: [RoutineStep!]!
+  schedules: [RoutineSchedule!]!
+}
+
+type PendingRoutinePrompt @join__type(graph: ROUTINES) {
+  routineId: Int!
+  routineName: String!
+  stepCount: Int!
+  scheduledTime: Time
+}
+
+type RoutineStepCompletion @join__type(graph: ROUTINES) {
+  id: Int!
+  stepId: Int!
+  stepText: String!
+  stepNotes: String
+  stepPosition: Int!
+  status: RoutineStepStatus!
+  completedAt: DateTime
+}
+
+type RoutineCompletion @join__type(graph: ROUTINES) {
+  id: Int!
+  routineId: Int!
+  routineName: String!
+  date: Date!
+  startedAt: DateTime!
+  completedAt: DateTime
+  status: RoutineCompletionStatus!
+  stepCompletions: [RoutineStepCompletion!]!
+  totalSteps: Int!
+  completedSteps: Int!
+  skippedSteps: Int!
+}
+
+type RoutineHistory @join__type(graph: ROUTINES) {
+  id: Int!
+  date: Date!
+  startedAt: DateTime!
+  completedAt: DateTime
+  status: RoutineCompletionStatus!
+  totalSteps: Int!
+  completedSteps: Int!
+  skippedSteps: Int!
+}
+
+type RoutineStepAnalytics @join__type(graph: ROUTINES) {
+  stepId: Int!
+  stepText: String!
+  completedCount: Int!
+  skippedCount: Int!
+  completionRate: Float!
+}
+
+type RoutineAnalytics @join__type(graph: ROUTINES) {
+  routineId: Int!
+  routineName: String!
+  calendarData: JSON!
+  currentStreak: Int!
+  longestStreak: Int!
+  completionRate: Float!
+  totalCompletions: Int!
+  totalAbandoned: Int!
+  stepAnalytics: [RoutineStepAnalytics!]!
+}
+
+type RoutineEventData @join__type(graph: ROUTINES) {
+  routineId: Int
+  action: RoutineAction!
+}
+
+type RoutineEvent @join__type(graph: ROUTINES) {
+  type: RoutineEventType!
+  data: RoutineEventData!
+  timestamp: DateTime!
+}
+
+type Todo @join__type(graph: TODOS) {
+  id: Int
+  text: String!
+  assignedDate: Date!
+  instanceDate: Date!
+  position: Int!
+  recurringTodoId: Int
+  isCompleted: Boolean!
+  completedAt: DateTime
+  isRolledOver: Boolean!
+  isVirtual: Boolean!
+}
+
+type TodoEventData @join__type(graph: TODOS) {
+  date: Date
+}
+
+type TodoEvent @join__type(graph: TODOS) {
+  type: TodoEventType!
+  data: TodoEventData!
+  timestamp: DateTime!
+}
+
+enum ImportFormat @join__type(graph: IDENTITY) {
+  TODUE @join__enumValue(graph: IDENTITY)
+  TEUXDEUX @join__enumValue(graph: IDENTITY)
+}
+
+enum LaterListEventType @join__type(graph: LISTS) {
+  LATER_LIST_CHANGED @join__enumValue(graph: LISTS)
+}
+
+enum LaterListAction @join__type(graph: LISTS) {
+  LIST_CREATED @join__enumValue(graph: LISTS)
+  LIST_UPDATED @join__enumValue(graph: LISTS)
+  LIST_DELETED @join__enumValue(graph: LISTS)
+  TODOS_UPDATED @join__enumValue(graph: LISTS)
+}
+
+enum RoutineCompletionStatus @join__type(graph: ROUTINES) {
+  IN_PROGRESS @join__enumValue(graph: ROUTINES)
+  COMPLETED @join__enumValue(graph: ROUTINES)
+  ABANDONED @join__enumValue(graph: ROUTINES)
+}
+
+enum RoutineStepStatus @join__type(graph: ROUTINES) {
+  PENDING @join__enumValue(graph: ROUTINES)
+  COMPLETED @join__enumValue(graph: ROUTINES)
+  SKIPPED @join__enumValue(graph: ROUTINES)
+}
+
+enum RoutineEventType @join__type(graph: ROUTINES) {
+  ROUTINE_CHANGED @join__enumValue(graph: ROUTINES)
+}
+
+enum RoutineAction @join__type(graph: ROUTINES) {
+  ROUTINE_CREATED @join__enumValue(graph: ROUTINES)
+  ROUTINE_UPDATED @join__enumValue(graph: ROUTINES)
+  ROUTINE_DELETED @join__enumValue(graph: ROUTINES)
+  EXECUTION_STARTED @join__enumValue(graph: ROUTINES)
+  EXECUTION_COMPLETED @join__enumValue(graph: ROUTINES)
+  EXECUTION_ABANDONED @join__enumValue(graph: ROUTINES)
+  STEP_COMPLETED @join__enumValue(graph: ROUTINES)
+}
+
+enum TodoEventType @join__type(graph: TODOS) {
+  TODOS_CHANGED @join__enumValue(graph: TODOS)
+  RECURRING_CHANGED @join__enumValue(graph: TODOS)
+}
+
+input RoutineScheduleInput @join__type(graph: ROUTINES) {
+  dayOfWeek: Int!
+  promptTime: Time
+}

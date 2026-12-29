@@ -26,17 +26,20 @@ The timezone cache is eventually consistent: a query sent immediately after `upd
 
 ## Auth
 - Identity signs JWTs with an asymmetric key, `sub` is the user id, lifetime 7 days.
-- Identity serves JWKS. Hive Router validates tokens against it.
+- Identity serves JWKS. Hive Router validates tokens against it. Only RS256 is accepted.
 - Public operations: `register`, `login`, `requestPasswordReset`, `resetPassword`, `verifyEmail`. All others require a token.
 - Subgraphs are reachable only from inside the deployment and trust the router. `User.lastRolloverDate` is resolved from the entity key, including on the unauthenticated `login` response.
 
 ## Router configuration
-- Subscriptions and WebSocket enabled.
-- Long-lived connection cap (default 128) sized to expected clients.
-- Subgraph error messages and codes passed through to clients. The router masks messages by default.
-- Anonymous requests allowed for the public operations.
-- CORS origins: the production web domains and local dev ports.
-- Request body limit above 10 MB for import. The default is 2 MB.
+`router/router.yaml`, checked against Hive Router 0.6.2:
+- The router turns a valid token into the `x-user-id` header, overwriting anything the client sent. A missing, invalid or expired token becomes an empty header, so the request continues as anonymous and the subgraph answers `UNAUTHENTICATED`. This is why an old token never blocks `login`.
+- Subgraph WebSocket connections receive the same value in their `connection_init` payload. Client tokens never reach a subgraph.
+- Subgraph error messages pass through unmasked. Of the error extensions only `code` is kept.
+- Body limit 12 MB, above the 10 MB import limit so subgraphs return the contract's message.
+- Request deduplication to subgraphs is off, so two users never share a response.
+- 1000 long-lived connections. Limits on depth, aliases, tokens and header size.
+- Introspection is off. CORS allows the production web domains and local dev ports.
+- `router/supergraph.graphql` is composed from `docs/api/*.graphql` by `node router/compose.mjs`. The check command fails if it is stale.
 
 The web app is static files served by the front proxy, which also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
 
@@ -44,4 +47,6 @@ The web app is static files served by the front proxy, which also falls back to 
 identity calls todos, lists and routines over gRPC, with message size limits raised to fit a 10 MB import. Import spans three databases and is not atomic: a failure can leave part of the data imported, and running it again duplicates that part. Import calls are not retried automatically. See `migration.md`.
 
 ## Deploy
+The deploy target is Docker, set up later. Development happens on NixOS, but nothing in the repo may depend on Nix: every service is a plain Linux binary configured only by environment variables, writing nothing to local disk, so each fits one image. Local runs start PostgreSQL, NATS and the router as ordinary processes.
+
 The E2E gate is described in `CLAUDE.md`.
