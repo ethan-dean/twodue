@@ -1,0 +1,64 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key", "@shareable"])
+
+scalar Date
+scalar DateTime
+
+type User @key(fields: "id") {
+  id: Int!
+  lastRolloverDate: DateTime
+}
+
+type Todo {
+  id: Int
+  text: String!
+  assignedDate: Date!
+  instanceDate: Date!
+  position: Int!
+  recurringTodoId: Int
+  isCompleted: Boolean!
+  completedAt: DateTime
+  isRolledOver: Boolean!
+  isVirtual: Boolean!
+}
+
+type MessageResult @shareable {
+  message: String!
+}
+
+enum TodoEventType {
+  TODOS_CHANGED
+  RECURRING_CHANGED
+}
+
+type TodoEventData {
+  date: Date
+}
+
+type TodoEvent {
+  type: TodoEventType!
+  data: TodoEventData!
+  timestamp: DateTime!
+}
+
+type Query {
+  todos(date: Date, startDate: Date, endDate: Date): [Todo!]!
+}
+
+type Mutation {
+  createTodo(text: String!, assignedDate: Date!, position: Int): Todo!
+  updateTodoText(id: Int!, text: String!): Todo!
+  updateTodoPosition(id: Int!, position: Int!): Todo!
+  updateTodoAssignedDate(id: Int!, toDate: Date!): Todo!
+  completeTodo(id: Int!): Todo!
+  uncompleteTodo(id: Int!): Todo!
+  deleteTodo(id: Int!, deleteAllFuture: Boolean): MessageResult!
+  completeVirtualTodo(recurringTodoId: Int!, instanceDate: Date!): Todo!
+  updateVirtualTodoText(recurringTodoId: Int!, instanceDate: Date!, text: String!): Todo!
+  updateVirtualTodoPosition(recurringTodoId: Int!, instanceDate: Date!, position: Int!): Todo!
+  updateVirtualTodoAssignedDate(recurringTodoId: Int!, instanceDate: Date!, toDate: Date!): Todo!
+  deleteVirtualTodo(recurringTodoId: Int!, instanceDate: Date!, deleteAllFuture: Boolean): MessageResult!
+}
+
+type Subscription {
+  todoEvents: TodoEvent!
+}

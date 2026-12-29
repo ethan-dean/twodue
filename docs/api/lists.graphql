@@ -1,0 +1,63 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key", "@shareable"])
+
+scalar DateTime
+
+type LaterList {
+  id: Int!
+  listName: String!
+}
+
+type LaterListTodo {
+  id: Int!
+  text: String!
+  isCompleted: Boolean!
+  completedAt: DateTime
+  position: Int!
+}
+
+type MessageResult @shareable {
+  message: String!
+}
+
+enum LaterListEventType {
+  LATER_LIST_CHANGED
+}
+
+enum LaterListAction {
+  LIST_CREATED
+  LIST_UPDATED
+  LIST_DELETED
+  TODOS_UPDATED
+}
+
+type LaterListEventData {
+  listId: Int
+  action: LaterListAction!
+}
+
+type LaterListEvent {
+  type: LaterListEventType!
+  data: LaterListEventData!
+  timestamp: DateTime!
+}
+
+type Query {
+  laterLists: [LaterList!]!
+  laterListTodos(listId: Int!): [LaterListTodo!]!
+}
+
+type Mutation {
+  createLaterList(listName: String!): LaterList!
+  updateLaterListName(id: Int!, listName: String!): LaterList!
+  deleteLaterList(id: Int!): MessageResult!
+  createLaterListTodo(listId: Int!, text: String!, position: Int): LaterListTodo!
+  updateLaterListTodoText(listId: Int!, id: Int!, text: String!): LaterListTodo!
+  updateLaterListTodoPosition(listId: Int!, id: Int!, position: Int!): LaterListTodo!
+  completeLaterListTodo(listId: Int!, id: Int!): LaterListTodo!
+  uncompleteLaterListTodo(listId: Int!, id: Int!): LaterListTodo!
+  deleteLaterListTodo(listId: Int!, id: Int!): MessageResult!
+}
+
+type Subscription {
+  laterListEvents: LaterListEvent!
+}

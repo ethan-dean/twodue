@@ -1,0 +1,171 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key", "@shareable"])
+
+scalar Date
+scalar DateTime
+scalar Time
+scalar JSON
+
+type Routine {
+  id: Int!
+  name: String!
+  stepCount: Int!
+}
+
+type RoutineStep {
+  id: Int!
+  text: String!
+  notes: String
+  position: Int!
+}
+
+type RoutineSchedule {
+  id: Int!
+  dayOfWeek: Int!
+  promptTime: Time
+}
+
+input RoutineScheduleInput {
+  dayOfWeek: Int!
+  promptTime: Time
+}
+
+type RoutineDetail {
+  id: Int!
+  name: String!
+  steps: [RoutineStep!]!
+  schedules: [RoutineSchedule!]!
+}
+
+type PendingRoutinePrompt {
+  routineId: Int!
+  routineName: String!
+  stepCount: Int!
+  scheduledTime: Time
+}
+
+enum RoutineCompletionStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum RoutineStepStatus {
+  PENDING
+  COMPLETED
+  SKIPPED
+}
+
+type RoutineStepCompletion {
+  id: Int!
+  stepId: Int!
+  stepText: String!
+  stepNotes: String
+  stepPosition: Int!
+  status: RoutineStepStatus!
+  completedAt: DateTime
+}
+
+type RoutineCompletion {
+  id: Int!
+  routineId: Int!
+  routineName: String!
+  date: Date!
+  startedAt: DateTime!
+  completedAt: DateTime
+  status: RoutineCompletionStatus!
+  stepCompletions: [RoutineStepCompletion!]!
+  totalSteps: Int!
+  completedSteps: Int!
+  skippedSteps: Int!
+}
+
+type RoutineHistory {
+  id: Int!
+  date: Date!
+  startedAt: DateTime!
+  completedAt: DateTime
+  status: RoutineCompletionStatus!
+  totalSteps: Int!
+  completedSteps: Int!
+  skippedSteps: Int!
+}
+
+type RoutineStepAnalytics {
+  stepId: Int!
+  stepText: String!
+  completedCount: Int!
+  skippedCount: Int!
+  completionRate: Float!
+}
+
+type RoutineAnalytics {
+  routineId: Int!
+  routineName: String!
+  calendarData: JSON!
+  currentStreak: Int!
+  longestStreak: Int!
+  completionRate: Float!
+  totalCompletions: Int!
+  totalAbandoned: Int!
+  stepAnalytics: [RoutineStepAnalytics!]!
+}
+
+type MessageResult @shareable {
+  message: String!
+}
+
+enum RoutineEventType {
+  ROUTINE_CHANGED
+}
+
+enum RoutineAction {
+  ROUTINE_CREATED
+  ROUTINE_UPDATED
+  ROUTINE_DELETED
+  EXECUTION_STARTED
+  EXECUTION_COMPLETED
+  EXECUTION_ABANDONED
+  STEP_COMPLETED
+}
+
+type RoutineEventData {
+  routineId: Int
+  action: RoutineAction!
+}
+
+type RoutineEvent {
+  type: RoutineEventType!
+  data: RoutineEventData!
+  timestamp: DateTime!
+}
+
+type Query {
+  routines: [Routine!]!
+  routine(id: Int!): RoutineDetail!
+  pendingRoutinePrompts: [PendingRoutinePrompt!]!
+  activeRoutineExecution(routineId: Int!): RoutineCompletion
+  routineAnalytics(routineId: Int!, startDate: Date!, endDate: Date!): RoutineAnalytics!
+  routineHistory(routineId: Int!, startDate: Date!, endDate: Date!): [RoutineHistory!]!
+}
+
+type Mutation {
+  createRoutine(name: String!): Routine!
+  updateRoutineName(id: Int!, name: String!): Routine!
+  deleteRoutine(id: Int!): MessageResult!
+  createRoutineStep(routineId: Int!, text: String!, notes: String, position: Int): RoutineStep!
+  updateRoutineStepText(routineId: Int!, stepId: Int!, text: String!): RoutineStep!
+  updateRoutineStepNotes(routineId: Int!, stepId: Int!, notes: String): RoutineStep!
+  updateRoutineStepPosition(routineId: Int!, stepId: Int!, position: Int!): RoutineStep!
+  deleteRoutineStep(routineId: Int!, stepId: Int!): MessageResult!
+  setRoutineSchedules(routineId: Int!, schedules: [RoutineScheduleInput!]): [RoutineSchedule!]!
+  dismissRoutinePrompt(routineId: Int!): MessageResult!
+  quickCompleteRoutine(routineId: Int!, completedStepIds: [Int!]): RoutineCompletion!
+  startRoutine(routineId: Int!): RoutineCompletion!
+  completeRoutineStep(completionId: Int!, stepId: Int!, action: String!): RoutineStepCompletion!
+  finishRoutineExecution(completionId: Int!): RoutineCompletion!
+  abandonRoutineExecution(completionId: Int!): RoutineCompletion!
+}
+
+type Subscription {
+  routineEvents: RoutineEvent!
+}

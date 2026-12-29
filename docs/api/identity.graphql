@@ -1,0 +1,68 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key", "@shareable"])
+
+scalar Date
+scalar DateTime
+scalar JSON
+
+type User @key(fields: "id") {
+  id: Int!
+  email: String!
+  timezone: String!
+  accentColor: String
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type AuthPayload {
+  token: String!
+  user: User!
+}
+
+type RegistrationPayload {
+  message: String!
+  email: String!
+}
+
+type MessageResult @shareable {
+  message: String!
+}
+
+enum ImportFormat {
+  TODUE
+  TEUXDEUX
+}
+
+type ImportStats {
+  todosImported: Int!
+  recurringTodosImported: Int!
+  laterListsImported: Int!
+  laterListTodosImported: Int!
+  routinesImported: Int!
+  routineStepsImported: Int!
+  skipRecurringImported: Int!
+  warnings: [String!]!
+}
+
+type ImportResult {
+  success: Boolean!
+  message: String!
+  stats: ImportStats
+}
+
+type Query {
+  me: User!
+  currentDate: Date!
+  timezones: [String!]!
+  exportData: JSON!
+}
+
+type Mutation {
+  register(email: String!, password: String!, timezone: String): RegistrationPayload!
+  login(email: String!, password: String!): AuthPayload!
+  requestPasswordReset(email: String!): MessageResult!
+  resetPassword(token: String!, newPassword: String!): MessageResult!
+  verifyEmail(token: String!): MessageResult!
+  updateTimezone(timezone: String!): User!
+  updateAccentColor(accentColor: String): User!
+  importData(format: ImportFormat!, data: JSON!): ImportResult!
+}
