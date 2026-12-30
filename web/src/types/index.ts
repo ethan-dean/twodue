@@ -17,16 +17,6 @@ export interface RegistrationResponse {
   email: string;
 }
 
-export const RecurrenceType = {
-  DAILY: 'DAILY',
-  WEEKLY: 'WEEKLY',
-  BIWEEKLY: 'BIWEEKLY',
-  MONTHLY: 'MONTHLY',
-  YEARLY: 'YEARLY',
-} as const;
-
-export type RecurrenceType = (typeof RecurrenceType)[keyof typeof RecurrenceType];
-
 export interface Todo {
   id: number | null;
   text: string;
@@ -38,14 +28,6 @@ export interface Todo {
   completedAt: string | null;
   isRolledOver: boolean;
   isVirtual: boolean;
-}
-
-export interface RecurringTodo {
-  id: number;
-  text: string;
-  recurrenceType: RecurrenceType;
-  startDate: string;
-  endDate: string | null;
 }
 
 export const EventType = {
@@ -149,17 +131,6 @@ export interface RoutineAnalytics {
   totalCompletions: number;
   totalAbandoned: number;
   stepAnalytics: RoutineStepAnalytics[];
-}
-
-export interface RoutineHistory {
-  id: number;
-  date: string;
-  startedAt: string;
-  completedAt: string | null;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
-  totalSteps: number;
-  completedSteps: number;
-  skippedSteps: number;
 }
 
 export interface PendingRoutinePrompt {

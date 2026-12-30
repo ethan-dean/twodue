@@ -1,241 +1,116 @@
-import React, { useState, useEffect } from 'react';
-import { X, Play, Clock, Check, ChevronDown } from 'lucide-react';
-import type { PendingRoutinePrompt, RoutineStep } from '../types';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Play, Clock, Check, ChevronDown } from 'lucide-react';
 import { useRoutines } from '../context/RoutineContext';
+import { useBusy } from '../hooks/useBusy';
+import type { PendingRoutinePrompt } from '../types';
+import { formatDatePure, parseTimePure } from '../utils/dateUtils';
+import Modal from './Modal';
+import PartialRoutineModal from './PartialRoutineModal';
 
-interface RoutinePromptModalProps {
-  isOpen: boolean;
-  prompts: PendingRoutinePrompt[];
-  onStart: (routineId: number) => Promise<void>;
-  onDismiss: (routineId: number) => Promise<void>;
-  onClose: () => void;
+const PromptInfo: React.FC<{ prompt: PendingRoutinePrompt }> = ({ prompt }) => (
+  <div className="prompt-info">
+    <h3>{prompt.routineName}</h3>
+    <div className="prompt-meta">
+      <span>{prompt.stepCount} steps</span>
+      {prompt.scheduledTime && (
+        <>
+          <span className="separator">·</span>
+          <span className="scheduled-time">
+            <Clock size={14} />
+            {formatDatePure(parseTimePure(prompt.scheduledTime), 'h:mm a')}
+          </span>
+        </>
+      )}
+    </div>
+  </div>
+);
+
+interface DoneButtonsProps {
+  isBusy: boolean;
+  onDone: () => void;
+  onPartial: () => void;
 }
 
-const RoutinePromptModal: React.FC<RoutinePromptModalProps> = ({
-  isOpen,
-  prompts,
-  onStart,
-  onDismiss,
-  onClose,
-}) => {
-  const { quickCompleteRoutine, loadRoutineDetail, routineDetails } = useRoutines();
-  const [dropdownOpenId, setDropdownOpenId] = useState<number | null>(null);
-  const [partialRoutineId, setPartialRoutineId] = useState<number | null>(null);
-  const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
-  const [isProcessing, setIsProcessing] = useState(false);
-
-  useEffect(() => {
-    if (partialRoutineId && !routineDetails.has(partialRoutineId)) {
-      loadRoutineDetail(partialRoutineId);
-    }
-  }, [partialRoutineId, routineDetails, loadRoutineDetail]);
-
-  useEffect(() => {
-    if (partialRoutineId) {
-      const detail = routineDetails.get(partialRoutineId);
-      if (detail) {
-        setCheckedSteps(new Set(detail.steps.map(s => s.id)));
-      }
-    }
-  }, [partialRoutineId, routineDetails]);
-
-  if (!isOpen || prompts.length === 0) return null;
-
-  const formatTime = (time: string | null): string => {
-    if (!time) return '';
-    const [hours, minutes] = time.split(':').map(Number);
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    const hour12 = hours % 12 || 12;
-    return `${hour12}:${String(minutes).padStart(2, '0')} ${ampm}`;
-  };
-
-  const handleAlreadyDone = async (routineId: number) => {
-    setIsProcessing(true);
-    setDropdownOpenId(null);
-    try {
-      await quickCompleteRoutine(routineId);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleOpenPartial = (routineId: number) => {
-    setDropdownOpenId(null);
-    setPartialRoutineId(routineId);
-    setCheckedSteps(new Set());
-  };
-
-  const handleToggleStep = (stepId: number) => {
-    setCheckedSteps(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(stepId)) {
-        newSet.delete(stepId);
-      } else {
-        newSet.add(stepId);
-      }
-      return newSet;
-    });
-  };
-
-  const handleSubmitPartial = async () => {
-    if (!partialRoutineId) return;
-    setIsProcessing(true);
-    try {
-      const completedStepIds = Array.from(checkedSteps);
-      await quickCompleteRoutine(partialRoutineId, completedStepIds);
-      setPartialRoutineId(null);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleCancelPartial = () => {
-    setPartialRoutineId(null);
-    setCheckedSteps(new Set());
-  };
-
-  const partialDetail = partialRoutineId ? routineDetails.get(partialRoutineId) : null;
-  const partialSteps: RoutineStep[] = partialDetail
-    ? [...partialDetail.steps].sort((a, b) => a.position - b.position)
-    : [];
-
-  if (partialRoutineId) {
-    const prompt = prompts.find(p => p.routineId === partialRoutineId);
-    return (
-      <div className="modal-overlay" onClick={handleCancelPartial}>
-        <div className="modal-content prompt-modal" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <h2>{prompt?.routineName ?? 'Routine'} - Mark Steps</h2>
-            <button className="btn-close" onClick={handleCancelPartial}>
-              <X size={20} />
-            </button>
-          </div>
-          <div className="modal-body">
-            <p className="partial-instructions">Uncheck any steps you didn't complete:</p>
-            {partialSteps.length === 0 ? (
-              <div className="partial-loading">Loading steps...</div>
-            ) : (
-              <div className="partial-steps-list">
-                {partialSteps.map(step => (
-                  <label key={step.id} className="partial-step-item">
-                    <input
-                      type="checkbox"
-                      checked={checkedSteps.has(step.id)}
-                      onChange={() => handleToggleStep(step.id)}
-                      disabled={isProcessing}
-                    />
-                    <span className="partial-step-text">{step.text}</span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="modal-footer">
-            <button className="btn-secondary" onClick={handleCancelPartial} disabled={isProcessing}>
-              Cancel
-            </button>
-            <button
-              className="btn-primary"
-              onClick={handleSubmitPartial}
-              disabled={isProcessing || partialSteps.length === 0}
-            >
-              <Check size={16} />
-              Mark Done
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+const DoneButtons: React.FC<DoneButtonsProps> = ({ isBusy, onDone, onPartial }) => {
+  const [isOpen, setIsOpen] = useState(false);
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content prompt-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>Time for Your Routine{prompts.length > 1 ? 's' : ''}</h2>
-          <button className="btn-close" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-        <div className="modal-body">
-          <div className="prompt-list">
-            {prompts.map(prompt => (
-              <div key={prompt.routineId} className="prompt-item">
-                <div className="prompt-info">
-                  <h3>{prompt.routineName}</h3>
-                  <div className="prompt-meta">
-                    <span>{prompt.stepCount} steps</span>
-                    {prompt.scheduledTime && (
-                      <>
-                        <span className="separator">·</span>
-                        <span className="scheduled-time">
-                          <Clock size={14} />
-                          {formatTime(prompt.scheduledTime)}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="prompt-actions">
-                  <button
-                    className="btn-primary"
-                    onClick={() => onStart(prompt.routineId)}
-                    disabled={isProcessing}
-                  >
-                    <Play size={16} />
-                    Start
-                  </button>
-                  <div className="btn-done-group">
-                    <button
-                      className="btn-done"
-                      onClick={() => handleAlreadyDone(prompt.routineId)}
-                      disabled={isProcessing}
-                    >
-                      <Check size={16} />
-                      Already Done
-                    </button>
-                    <button
-                      className="btn-done-dropdown"
-                      onClick={() =>
-                        setDropdownOpenId(
-                          dropdownOpenId === prompt.routineId ? null : prompt.routineId
-                        )
-                      }
-                      disabled={isProcessing}
-                    >
-                      <ChevronDown size={14} />
-                    </button>
-                    {dropdownOpenId === prompt.routineId && (
-                      <>
-                        <div
-                          className="dropdown-backdrop"
-                          onClick={() => setDropdownOpenId(null)}
-                        />
-                        <div className="btn-done-menu">
-                          <button
-                            className="dropdown-item"
-                            onClick={() => handleOpenPartial(prompt.routineId)}
-                          >
-                            Partially Done
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <button
-                    className="btn-secondary"
-                    onClick={() => onDismiss(prompt.routineId)}
-                    disabled={isProcessing}
-                  >
-                    Later
-                  </button>
-                </div>
-              </div>
-            ))}
+    <div className="btn-done-group">
+      <button className="btn-done" onClick={onDone} disabled={isBusy}>
+        <Check size={16} />
+        Already Done
+      </button>
+      <button className="btn-done-dropdown" onClick={() => setIsOpen(!isOpen)} disabled={isBusy}>
+        <ChevronDown size={14} />
+      </button>
+      {isOpen && (
+        <>
+          <div className="dropdown-backdrop" onClick={() => setIsOpen(false)} />
+          <div className="btn-done-menu">
+            <button className="dropdown-item" onClick={onPartial}>
+              Partially Done
+            </button>
           </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+const RoutinePromptModal: React.FC = () => {
+  const navigate = useNavigate();
+  const { pendingPrompts, startRoutine, dismissPrompt, quickCompleteRoutine } = useRoutines();
+  const [isOpen, setIsOpen] = useState(false);
+  const [partial, setPartial] = useState<PendingRoutinePrompt | null>(null);
+  const { isBusy, run } = useBusy();
+
+  useEffect(() => setIsOpen(pendingPrompts.length > 0), [pendingPrompts]);
+
+  const start = (routineId: number): Promise<void> =>
+    run(async () => {
+      await startRoutine(routineId);
+      setIsOpen(false);
+      navigate(`/routines/${routineId}/execute`);
+    });
+
+  if (!isOpen) return null;
+  if (partial) return <PartialRoutineModal prompt={partial} onClose={() => setPartial(null)} />;
+
+  const title = `Time for Your Routine${pendingPrompts.length > 1 ? 's' : ''}`;
+  return (
+    <Modal title={title} className="prompt-modal" onClose={() => setIsOpen(false)}>
+      <div className="modal-body">
+        <div className="prompt-list">
+          {pendingPrompts.map(prompt => (
+            <div key={prompt.routineId} className="prompt-item">
+              <PromptInfo prompt={prompt} />
+              <div className="prompt-actions">
+                <button
+                  className="btn-primary"
+                  onClick={() => start(prompt.routineId)}
+                  disabled={isBusy}
+                >
+                  <Play size={16} />
+                  Start
+                </button>
+                <DoneButtons
+                  isBusy={isBusy}
+                  onDone={() => void run(() => quickCompleteRoutine(prompt.routineId))}
+                  onPartial={() => setPartial(prompt)}
+                />
+                <button
+                  className="btn-secondary"
+                  onClick={() => void run(() => dismissPrompt(prompt.routineId))}
+                  disabled={isBusy}
+                >
+                  Later
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 

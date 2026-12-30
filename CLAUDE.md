@@ -29,7 +29,7 @@ Priorities in order: safety, performance, developer experience. The source's com
 
 ## Pure functions
 - Anything that can be a pure function is one.
-- Every pure function name ends in `_pure`.
+- Every pure function name ends in `_pure`, or `Pure` in TypeScript.
 - Use `const fn` where the compiler allows. The suffix applies either way.
 - Every other function is a shell: it reads, calls `_pure` functions, and performs side effects.
 

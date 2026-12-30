@@ -57,7 +57,23 @@ RUN npm ci --no-audit --no-fund
 COPY web ./
 RUN npm run build
 
-FROM caddy:2.11.9-alpine AS web
-LABEL application=twodue
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
+FROM caddy:2.11.9-alpine AS caddy
+
+FROM tested AS web_tested
+USER root
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends chromium \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=web_build /usr/local/bin/node /usr/local/bin/node
+COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
+COPY --from=web_build --chown=postgres:postgres /web web
 COPY --from=web_build /web/dist /srv
+COPY deploy/Caddyfile deploy/Caddyfile
+USER postgres
+RUN SITE_ADDRESS=http://localhost:5173 ROUTER_ADDRESS=127.0.0.1:4100 \
+    node web/end_to_end/main.ts --serve caddy run --config deploy/Caddyfile
+
+FROM caddy AS web
+LABEL application=twodue
+COPY --from=web_tested /twodue/deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=web_tested /srv /srv

@@ -1,7 +1,11 @@
-import React, { useState, useRef, useEffect, type KeyboardEvent } from 'react';
+import React from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import type { LaterList } from '../types';
 import { useLaterLists } from '../context/LaterListContext';
+import { useBusy } from '../hooks/useBusy';
+import { useInlineEdit } from '../hooks/useInlineEdit';
+import type { LaterList } from '../types';
+import { classesPure } from '../utils/classes';
+import InlineEditInput from './InlineEditInput';
 
 interface SidebarListItemProps {
   list: LaterList;
@@ -11,102 +15,35 @@ interface SidebarListItemProps {
 
 const SidebarListItem: React.FC<SidebarListItemProps> = ({ list, isSelected, onSelect }) => {
   const { updateListName, deleteList } = useLaterLists();
-  const [isEditing, setIsEditing] = useState(false);
-  const [editName, setEditName] = useState(list.listName);
-  const [isLoading, setIsLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const { isBusy, run } = useBusy();
+  const edit = useInlineEdit(list.listName, name => updateListName(list.id, name));
+  const isDisabled = isBusy || edit.isSaving;
 
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [isEditing]);
-
-  const handleEdit = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setEditName(list.listName);
-    setIsEditing(true);
-  };
-
-  const handleSaveEdit = async () => {
-    if (editName.trim() === '') {
-      setEditName(list.listName);
-      setIsEditing(false);
-      return;
-    }
-
-    if (editName === list.listName) {
-      setIsEditing(false);
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      await updateListName(list.id, editName);
-      setIsEditing(false);
-    } catch (err) {
-      console.error('Failed to update list name:', err);
-      setEditName(list.listName);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleCancelEdit = () => {
-    setEditName(list.listName);
-    setIsEditing(false);
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      handleSaveEdit();
-    } else if (e.key === 'Escape') {
-      handleCancelEdit();
-    }
-  };
-
-  const handleDelete = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (window.confirm(`Delete "${list.listName}"? This will delete all todos in this list.`)) {
-      setIsLoading(true);
-      try {
-        await deleteList(list.id);
-      } catch (err) {
-        console.error('Failed to delete list:', err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
+  const remove = (): void => {
+    const question = `Delete "${list.listName}"? This will delete all todos in this list.`;
+    if (window.confirm(question)) void run(() => deleteList(list.id));
   };
 
   return (
     <div
-      className={`sidebar-list-item ${isSelected ? 'selected' : ''} ${isLoading ? 'loading' : ''}`}
-      onClick={isEditing ? undefined : onSelect}
+      className={classesPure(
+        'sidebar-list-item',
+        isSelected && 'selected',
+        isDisabled && 'loading'
+      )}
+      onClick={edit.isEditing ? undefined : onSelect}
     >
-      {isEditing ? (
-        <input
-          ref={inputRef}
-          type="text"
-          className="sidebar-list-edit-input"
-          value={editName}
-          onChange={e => setEditName(e.target.value)}
-          onBlur={handleSaveEdit}
-          onKeyDown={handleKeyDown}
-          onClick={e => e.stopPropagation()}
-          disabled={isLoading}
-        />
+      {edit.isEditing ? (
+        <InlineEditInput edit={edit} className="sidebar-list-edit-input" />
       ) : (
         <span className="sidebar-list-name">{list.listName}</span>
       )}
-
-      <div className="sidebar-list-actions">
-        {!isEditing && (
+      <div className="sidebar-list-actions" onClick={event => event.stopPropagation()}>
+        {!edit.isEditing && (
           <button
             className="btn-sidebar-action"
-            onClick={handleEdit}
-            disabled={isLoading}
+            onClick={edit.begin}
+            disabled={isDisabled}
             title="Rename"
           >
             <Pencil size={14} />
@@ -114,8 +51,8 @@ const SidebarListItem: React.FC<SidebarListItemProps> = ({ list, isSelected, onS
         )}
         <button
           className="btn-sidebar-action btn-sidebar-delete"
-          onClick={handleDelete}
-          disabled={isLoading}
+          onClick={remove}
+          disabled={isDisabled}
           title="Delete"
         >
           <Trash2 size={14} />

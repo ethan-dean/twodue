@@ -1,138 +1,88 @@
-import React, { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import React, { useState } from 'react';
+import { useSubmit } from '../hooks/useSubmit';
 import type { RoutineSchedule, ScheduleEntry } from '../types';
+import Modal from './Modal';
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DEFAULT_TIME = '08:00';
+
+type Times = Map<number, string | null>;
 
 interface ScheduleRoutineModalProps {
-  isOpen: boolean;
+  schedules: RoutineSchedule[];
   onClose: () => void;
   onSave: (schedules: ScheduleEntry[]) => Promise<void>;
-  currentSchedules: RoutineSchedule[];
 }
 
-const DAYS_OF_WEEK = [
-  { value: 0, label: 'Sunday' },
-  { value: 1, label: 'Monday' },
-  { value: 2, label: 'Tuesday' },
-  { value: 3, label: 'Wednesday' },
-  { value: 4, label: 'Thursday' },
-  { value: 5, label: 'Friday' },
-  { value: 6, label: 'Saturday' },
-];
+const toggledPure = (times: Times, day: number): Times => {
+  const next = new Map(times);
+  if (!next.delete(day)) next.set(day, `${DEFAULT_TIME}:00`);
+  return next;
+};
 
-const ScheduleRoutineModal: React.FC<ScheduleRoutineModalProps> = ({
-  isOpen,
-  onClose,
-  onSave,
-  currentSchedules,
-}) => {
-  const [schedules, setSchedules] = useState<Map<number, string | null>>(new Map());
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const ScheduleDay: React.FC<{
+  label: string;
+  time: string | null | undefined;
+  onToggle: () => void;
+  onTime: (time: string | null) => void;
+}> = ({ label, time, onToggle, onTime }) => (
+  <div className="schedule-day-row">
+    <label className="schedule-day-toggle">
+      <input type="checkbox" checked={time !== undefined} onChange={onToggle} />
+      <span className="day-label">{label}</span>
+    </label>
+    {time !== undefined && (
+      <input
+        type="time"
+        value={time?.slice(0, DEFAULT_TIME.length) ?? DEFAULT_TIME}
+        onChange={event => onTime(event.target.value ? `${event.target.value}:00` : null)}
+        className="schedule-time-input"
+      />
+    )}
+  </div>
+);
 
-  useEffect(() => {
-    if (isOpen) {
-      const newSchedules = new Map<number, string | null>();
-      currentSchedules.forEach(s => {
-        newSchedules.set(s.dayOfWeek, s.promptTime);
-      });
-      setSchedules(newSchedules);
-      setError(null);
-    }
-  }, [isOpen, currentSchedules]);
+const ScheduleRoutineModal: React.FC<ScheduleRoutineModalProps> = props => {
+  const [times, setTimes] = useState<Times>(
+    () => new Map(props.schedules.map(entry => [entry.dayOfWeek, entry.promptTime]))
+  );
+  const { isSubmitting, error, submit } = useSubmit();
 
-  const handleDayToggle = (day: number) => {
-    setSchedules(prev => {
-      const newSchedules = new Map(prev);
-      if (newSchedules.has(day)) {
-        newSchedules.delete(day);
-      } else {
-        newSchedules.set(day, '08:00:00');
-      }
-      return newSchedules;
+  const save = (): Promise<void> =>
+    submit(async () => {
+      await props.onSave([...times].map(([dayOfWeek, promptTime]) => ({ dayOfWeek, promptTime })));
+      props.onClose();
     });
-  };
-
-  const handleTimeChange = (day: number, time: string) => {
-    setSchedules(prev => {
-      const newSchedules = new Map(prev);
-      const timeWithSeconds = time ? `${time}:00` : null;
-      newSchedules.set(day, timeWithSeconds);
-      return newSchedules;
-    });
-  };
-
-  const handleSave = async () => {
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      const scheduleEntries: ScheduleEntry[] = [];
-      schedules.forEach((promptTime, dayOfWeek) => {
-        scheduleEntries.push({ dayOfWeek, promptTime });
-      });
-      await onSave(scheduleEntries);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save schedules');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content schedule-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>Schedule Routine</h2>
-          <button className="btn-close" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-        <div className="modal-body">
-          {error && <div className="modal-error">{error}</div>}
-          <p className="schedule-description">
-            Select which days you want to be prompted to do this routine, and optionally set a
-            specific time.
-          </p>
-          <div className="schedule-days">
-            {DAYS_OF_WEEK.map(day => {
-              const isEnabled = schedules.has(day.value);
-              const promptTime = schedules.get(day.value);
-              const timeValue = promptTime ? promptTime.substring(0, 5) : '08:00';
-
-              return (
-                <div key={day.value} className="schedule-day-row">
-                  <label className="schedule-day-toggle">
-                    <input
-                      type="checkbox"
-                      checked={isEnabled}
-                      onChange={() => handleDayToggle(day.value)}
-                    />
-                    <span className="day-label">{day.label}</span>
-                  </label>
-                  {isEnabled && (
-                    <input
-                      type="time"
-                      value={timeValue}
-                      onChange={e => handleTimeChange(day.value, e.target.value)}
-                      className="schedule-time-input"
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        <div className="modal-footer">
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn-primary" onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? 'Saving...' : 'Save Schedule'}
-          </button>
+    <Modal title="Schedule Routine" className="schedule-modal" onClose={props.onClose}>
+      <div className="modal-body">
+        {error && <div className="error-message">{error}</div>}
+        <p className="schedule-description">
+          Select which days you want to be prompted to do this routine, and optionally set a
+          specific time.
+        </p>
+        <div className="schedule-days">
+          {DAYS.map((label, day) => (
+            <ScheduleDay
+              key={label}
+              label={label}
+              time={times.get(day)}
+              onToggle={() => setTimes(toggledPure(times, day))}
+              onTime={time => setTimes(new Map(times).set(day, time))}
+            />
+          ))}
         </div>
       </div>
-    </div>
+      <div className="modal-footer">
+        <button type="button" className="btn-secondary" onClick={props.onClose}>
+          Cancel
+        </button>
+        <button className="btn-primary" onClick={save} disabled={isSubmitting}>
+          {isSubmitting ? 'Saving...' : 'Save Schedule'}
+        </button>
+      </div>
+    </Modal>
   );
 };
 

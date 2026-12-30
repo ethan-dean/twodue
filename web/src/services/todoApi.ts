@@ -7,22 +7,6 @@ const TODO_FIELDS = `
 `;
 
 export const todoApi = {
-  getTodosForDate(date: string): Promise<Todo[]> {
-    return request(
-      'todos',
-      `
-      query ($date: Date) {
-        todos(date: $date) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      {
-        date,
-      }
-    );
-  },
-
   getTodosForDateRange(startDate: string, endDate: string): Promise<Todo[]> {
     return request(
       'todos',

@@ -19,7 +19,7 @@ interface SocketMessage {
 }
 
 interface Handler {
-  types: EventType[];
+  types: readonly EventType[];
   callback: (message: EventMessage) => void;
 }
 
@@ -51,7 +51,7 @@ class EventService {
     this.close();
   }
 
-  subscribe(types: EventType[], callback: Handler['callback']): () => void {
+  subscribe(types: readonly EventType[], callback: Handler['callback']): () => void {
     const handler = { types, callback };
     this.handlers.add(handler);
     return () => {

@@ -1,153 +1,74 @@
 import React, {
   createContext,
-  useContext,
-  useState,
-  useEffect,
   useCallback,
+  useContext,
+  useEffect,
+  useState,
   type ReactNode,
 } from 'react';
+import { accentColorsPure, isHexColorPure } from '../utils/colors';
 
 type Theme = 'light' | 'dark';
 
 interface ThemeContextType {
   theme: Theme;
   toggleTheme: () => void;
-  setTheme: (theme: Theme) => void;
   accentColor: string;
   setAccentColor: (color: string | null) => void;
 }
 
 const DEFAULT_ACCENT = '#4CAF50';
+const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-interface ThemeProviderProps {
-  children: ReactNode;
-}
+const themePure = (stored: string | null, prefersDark: boolean): Theme => {
+  if (stored === 'dark' || stored === 'light') return stored;
+  return prefersDark ? 'dark' : 'light';
+};
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
-  const result = /^#([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})$/.exec(hex);
-  if (!result) return null;
-  return {
-    r: parseInt(result[1], 16),
-    g: parseInt(result[2], 16),
-    b: parseInt(result[3], 16),
-  };
-}
+const currentTheme = (): Theme =>
+  themePure(localStorage.getItem('theme'), window.matchMedia(DARK_QUERY).matches);
 
-function adjustBrightness(hex: string, amount: number): string {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return hex;
-  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-  const r = clamp(rgb.r + amount);
-  const g = clamp(rgb.g + amount);
-  const b = clamp(rgb.b + amount);
-  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-}
-
-function applyAccentColor(hex: string, isDark: boolean) {
+const applyAppearance = (theme: Theme, accentColor: string): void => {
   const root = document.documentElement;
-  const rgb = hexToRgb(hex);
-  if (!rgb) return;
+  root.classList.toggle('dark-theme', theme === 'dark');
+  root.classList.toggle('light-theme', theme === 'light');
+  if (!isHexColorPure(accentColor)) return;
+  const colors = accentColorsPure(accentColor, theme === 'dark');
+  root.style.setProperty('--color-primary', colors.primary);
+  root.style.setProperty('--color-primary-hover', colors.hover);
+  root.style.setProperty('--color-primary-light', colors.light);
+};
 
-  if (isDark) {
-    const lightened = adjustBrightness(hex, 38);
-    root.style.setProperty('--color-primary', lightened);
-    root.style.setProperty('--color-primary-hover', adjustBrightness(hex, 55));
-    const lightRgb = hexToRgb(lightened);
-    if (lightRgb) {
-      root.style.setProperty(
-        '--color-primary-light',
-        `rgba(${lightRgb.r}, ${lightRgb.g}, ${lightRgb.b}, 0.1)`
-      );
-    }
-  } else {
-    root.style.setProperty('--color-primary', hex);
-    root.style.setProperty('--color-primary-hover', adjustBrightness(hex, -25));
-    root.style.setProperty('--color-primary-light', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.1)`);
-  }
-}
+export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [theme, setTheme] = useState<Theme>(currentTheme);
+  const [accentColor, setAccent] = useState<string>(
+    () => localStorage.getItem('accentColor') ?? DEFAULT_ACCENT
+  );
 
-export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
-  const [theme, setThemeState] = useState<Theme>('light');
-  const [accentColor, setAccentColorState] = useState<string>(() => {
-    return localStorage.getItem('accentColor') || DEFAULT_ACCENT;
-  });
+  useEffect(() => applyAppearance(theme, accentColor), [theme, accentColor]);
 
   useEffect(() => {
-    const storedTheme = localStorage.getItem('theme') as Theme | null;
-
-    if (storedTheme) {
-      setThemeState(storedTheme);
-      applyTheme(storedTheme);
-    } else {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const systemTheme: Theme = prefersDark ? 'dark' : 'light';
-      setThemeState(systemTheme);
-      applyTheme(systemTheme);
-    }
+    const query = window.matchMedia(DARK_QUERY);
+    const onChange = (): void => setTheme(currentTheme());
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
   }, []);
 
-  useEffect(() => {
-    applyAccentColor(accentColor, theme === 'dark');
-  }, [accentColor, theme]);
+  const toggleTheme = (): void => {
+    const next: Theme = theme === 'light' ? 'dark' : 'light';
+    localStorage.setItem('theme', next);
+    setTheme(next);
+  };
 
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-
-    const handleChange = (e: MediaQueryListEvent) => {
-      const storedTheme = localStorage.getItem('theme');
-      if (!storedTheme) {
-        const newTheme: Theme = e.matches ? 'dark' : 'light';
-        setThemeState(newTheme);
-        applyTheme(newTheme);
-      }
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
+  const setAccentColor = useCallback((color: string | null): void => {
+    setAccent(color ?? DEFAULT_ACCENT);
+    if (color) localStorage.setItem('accentColor', color);
+    else localStorage.removeItem('accentColor');
   }, []);
 
-  const applyTheme = (newTheme: Theme) => {
-    const root = document.documentElement;
-
-    if (newTheme === 'dark') {
-      root.classList.add('dark-theme');
-      root.classList.remove('light-theme');
-    } else {
-      root.classList.add('light-theme');
-      root.classList.remove('dark-theme');
-    }
-  };
-
-  const setTheme = (newTheme: Theme) => {
-    setThemeState(newTheme);
-    localStorage.setItem('theme', newTheme);
-    applyTheme(newTheme);
-  };
-
-  const toggleTheme = () => {
-    const newTheme: Theme = theme === 'light' ? 'dark' : 'light';
-    setTheme(newTheme);
-  };
-
-  const setAccentColor = useCallback((color: string | null) => {
-    const resolved = color || DEFAULT_ACCENT;
-    setAccentColorState(resolved);
-    if (color) {
-      localStorage.setItem('accentColor', resolved);
-    } else {
-      localStorage.removeItem('accentColor');
-    }
-  }, []);
-
-  const value: ThemeContextType = {
-    theme,
-    toggleTheme,
-    setTheme,
-    accentColor,
-    setAccentColor,
-  };
+  const value: ThemeContextType = { theme, toggleTheme, accentColor, setAccentColor };
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };

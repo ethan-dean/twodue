@@ -1,7 +1,7 @@
 {$SITE_ADDRESS} {
 	@api path /graphql /ws
 	handle @api {
-		reverse_proxy router:4000
+		reverse_proxy {$ROUTER_ADDRESS}
 	}
 	handle /assets/* {
 		root * /srv

@@ -1,1 +1,1 @@
-pub const FIXED_BUG_SEEDS: &[u64] = &[9, 536];
+pub const FIXED_BUG_SEEDS: &[u64] = &[9, 536, 1798638412208760];

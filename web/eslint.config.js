@@ -19,5 +19,9 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      'max-len': ['error', { code: 100 }],
+      'max-lines-per-function': ['error', 70],
+    },
   },
 ]);

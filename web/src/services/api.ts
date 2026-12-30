@@ -62,5 +62,5 @@ export const request = async <T>(
   return result.data[field] as T;
 };
 
-export const handleApiError = (error: unknown): string =>
+export const errorMessagePure = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : UNEXPECTED_ERROR;

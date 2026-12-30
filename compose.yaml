@@ -183,6 +183,7 @@ services:
       target: web
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?}
+      ROUTER_ADDRESS: router:4000
     ports:
       - ${HTTP_BIND:?}:80
       - ${HTTPS_BIND:?}:443

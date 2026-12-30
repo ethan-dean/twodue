@@ -1,43 +1,13 @@
 import React, { useState } from 'react';
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  DragOverlay,
-  type DragEndEvent,
-  type DragStartEvent,
-} from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import type { LaterListTodo } from '../types';
+import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useLaterLists } from '../context/LaterListContext';
+import { useDragSensors } from '../hooks/useDragSensors';
+import type { LaterListTodo } from '../types';
+import { sortedPure } from '../utils/ordering';
+import DragPreview from './DragPreview';
+import InlineAdd from './InlineAdd';
 import LaterListTodoItem from './LaterListTodoItem';
-import InlineAddLaterTodo from './InlineAddLaterTodo';
-
-interface SortableTodoItemProps {
-  todo: LaterListTodo;
-  listId: number;
-}
-
-const SortableTodoItem: React.FC<SortableTodoItemProps> = ({ todo, listId }) => {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: `todo-${todo.id}`,
-  });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.3 : 1,
-  };
-
-  return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <LaterListTodoItem todo={todo} listId={listId} />
-    </div>
-  );
-};
 
 interface LaterListTodoListProps {
   listId: number;
@@ -45,71 +15,38 @@ interface LaterListTodoListProps {
 }
 
 const LaterListTodoList: React.FC<LaterListTodoListProps> = ({ listId, todos }) => {
-  const { updateTodoPosition } = useLaterLists();
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const { createTodo, updateTodoPosition } = useLaterLists();
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const sensors = useDragSensors();
+  const sorted = sortedPure(todos);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    })
-  );
-
-  const sortedTodos = [...todos].sort((a, b) => a.position - b.position);
-
-  const handleDragStart = (event: DragStartEvent) => {
-    setActiveId(event.active.id as string);
-  };
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
+  const onDragEnd = ({ active, over }: DragEndEvent): void => {
     setActiveId(null);
-
-    if (!over || active.id === over.id) return;
-
-    const oldIndex = sortedTodos.findIndex(t => `todo-${t.id}` === active.id);
-    const newIndex = sortedTodos.findIndex(t => `todo-${t.id}` === over.id);
-
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    const todoId = sortedTodos[oldIndex].id;
-    updateTodoPosition(listId, todoId, newIndex);
+    const index = sorted.findIndex(todo => todo.id === over?.id);
+    if (index === -1 || active.id === over?.id) return;
+    updateTodoPosition(listId, Number(active.id), index).catch(error =>
+      console.error('The move failed:', error)
+    );
   };
-
-  const activeTodo = activeId ? sortedTodos.find(t => `todo-${t.id}` === activeId) : null;
 
   return (
     <div className="later-list-todo-list">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
+        onDragStart={({ active }) => setActiveId(Number(active.id))}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setActiveId(null)}
       >
-        <SortableContext
-          items={sortedTodos.map(t => `todo-${t.id}`)}
-          strategy={verticalListSortingStrategy}
-        >
+        <SortableContext items={sorted} strategy={verticalListSortingStrategy}>
           <div className="todo-list">
-            {sortedTodos.map(todo => (
-              <SortableTodoItem key={todo.id} todo={todo} listId={listId} />
+            {sorted.map(todo => (
+              <LaterListTodoItem key={todo.id} todo={todo} listId={listId} />
             ))}
-            <InlineAddLaterTodo listId={listId} />
+            <InlineAdd placeholder="Add an item..." onAdd={text => createTodo(listId, text)} />
           </div>
         </SortableContext>
-
-        <DragOverlay>
-          {activeTodo ? (
-            <div className="todo-item drag-preview" style={{ cursor: 'grabbing' }}>
-              <div className="todo-checkbox">
-                <input type="checkbox" checked={activeTodo.isCompleted} readOnly />
-              </div>
-              <div className="todo-text">{activeTodo.text}</div>
-              <div className="todo-actions"></div>
-            </div>
-          ) : null}
-        </DragOverlay>
+        <DragPreview item={sorted.find(todo => todo.id === activeId) ?? null} />
       </DndContext>
     </div>
   );

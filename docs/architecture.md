@@ -3,7 +3,7 @@
 ## Stack
 Rust, tokio, Cargo workspace. axum, async-graphql, async-graphql-axum with DataLoader. Hive Router. tonic, tonic-build, prost. PostgreSQL through sqlx. NATS and JetStream through async-nats. arc-swap. Email through Resend.
 
-Web: React, Vite, TypeScript, react-router, dnd-kit, date-fns, lucide. Requests and events go through two small modules of our own, `web/src/services/api.ts` and `eventService.ts`, not a GraphQL library.
+Web: React, Vite, TypeScript, react-router, dnd-kit, date-fns, lucide. Requests and events go through two small modules of our own, `web/src/services/api.ts` and `eventService.ts`, not a GraphQL library. The browser suite uses playwright-core with the system's Chromium.
 
 Supporting libraries: argon2, jsonwebtoken, rsa, sha2, rand, chrono, chrono-tz, serde, serde_json, reqwest with rustls, tracing, metrics, async-trait, futures, tokio-tungstenite.
 
@@ -60,7 +60,7 @@ Two images come from one `Dockerfile`:
 
 PostgreSQL and NATS use their official images at the versions the end-to-end suite runs against. The backend containers have a read-only disk.
 
-**Gate.** The `tested` stage runs the end-to-end suite on the exact binaries that go into the image, so a backend image cannot be built from a failing build. Docker reuses the result until something copied into that stage changes.
+**Gate.** The `tested` stage runs the end-to-end suite on the exact binaries that go into the image, so a backend image cannot be built from a failing build. The `web_tested` stage then starts those binaries, serves the built web app through the real `deploy/Caddyfile`, and runs the browser suite in `web/end_to_end/` with Chromium. The web image is copied out of that stage. `deploy.sh` builds both images before it sends anything, so either suite failing stops the deploy. Docker reuses each result until something copied into its stage changes.
 
 **First deploy.** The server needs Docker with Compose, and `openssl`.
 1. `./deploy.sh USER@HOST` copies the configuration to `~/twodue`, creates the database password and signing key, and stops.
@@ -75,7 +75,7 @@ PostgreSQL and NATS use their official images at the versions the end-to-end sui
 
 **What to keep.** `~/twodue/.env`, `~/twodue/secrets/` and the `twodue_postgres` volume. Losing the key only logs everyone out. Nothing backs up the database yet.
 
-The web app is type-checked while its image builds, but no end-to-end suite covers it yet. The backend stages do not copy `web/`, so a frontend change does not rerun the backend build.
+The backend stages do not copy `web/`, so a frontend change reruns only the browser suite. A backend change reruns both.
 
 The `MALLOC_*` settings make glibc return memory after password hashing and large imports; without them identity keeps several hundred MB.
 

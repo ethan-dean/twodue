@@ -1,75 +1,36 @@
 import {
+  addDays,
+  eachDayOfInterval,
+  endOfMonth,
+  endOfWeek,
   format,
+  isSameDay,
   parse,
-  isSameDay as dateFnsIsSameDay,
-  addDays as dateFnsAddDays,
-  parseISO,
   startOfDay,
+  startOfMonth,
+  startOfWeek,
 } from 'date-fns';
+import type { ViewMode } from '../types';
 
-export const formatDate = (date: Date | string, formatString: string = 'MMM d, yyyy'): string => {
-  const dateObj = typeof date === 'string' ? parseISO(date) : date;
-  return format(dateObj, formatString);
+export const formatDatePure = (date: Date, pattern: string): string => format(date, pattern);
+
+export const formatDateForApiPure = (date: Date): string => format(date, 'yyyy-MM-dd');
+
+export const parseDatePure = (text: string): Date => parse(text, 'yyyy-MM-dd', new Date(0));
+
+export const dateRangePure = (center: Date, days: ViewMode): Date[] => {
+  const before = Math.floor(days / 2);
+  return Array.from({ length: days }, (_, index) => addDays(center, index - before));
 };
 
-export const formatDateForAPI = (date: Date): string => {
-  return format(date, 'yyyy-MM-dd');
-};
+export const calendarDaysPure = (month: Date): Date[] =>
+  eachDayOfInterval({
+    start: startOfWeek(startOfMonth(month)),
+    end: endOfWeek(endOfMonth(month)),
+  });
 
-export const parseDate = (dateString: string): Date => {
-  return parse(dateString, 'yyyy-MM-dd', new Date());
-};
+export const currentDate = (): Date => startOfDay(new Date());
 
-export const parseDateISO = (dateString: string): Date => {
-  return parseISO(dateString);
-};
+export const isToday = (date: Date): boolean => isSameDay(date, new Date());
 
-export const isSameDay = (date1: Date | string, date2: Date | string): boolean => {
-  const d1 = typeof date1 === 'string' ? parseISO(date1) : date1;
-  const d2 = typeof date2 === 'string' ? parseISO(date2) : date2;
-  return dateFnsIsSameDay(d1, d2);
-};
-
-export const addDays = (date: Date | string, days: number): Date => {
-  const dateObj = typeof date === 'string' ? parseISO(date) : date;
-  return dateFnsAddDays(dateObj, days);
-};
-
-export const getCurrentDate = (): Date => {
-  return startOfDay(new Date());
-};
-
-export const getDateRange = (centerDate: Date, numDays: 1 | 3 | 5 | 7): Date[] => {
-  const dates: Date[] = [];
-  const halfDays = Math.floor(numDays / 2);
-
-  for (let i = -halfDays; i <= halfDays; i++) {
-    dates.push(addDays(centerDate, i));
-  }
-
-  return dates;
-};
-
-export const getDayOfWeek = (date: Date | string): string => {
-  const dateObj = typeof date === 'string' ? parseISO(date) : date;
-  return format(dateObj, 'EEEE');
-};
-
-export const getShortDayOfWeek = (date: Date | string): string => {
-  const dateObj = typeof date === 'string' ? parseISO(date) : date;
-  return format(dateObj, 'EEE');
-};
-
-export const isToday = (date: Date | string): boolean => {
-  return isSameDay(date, new Date());
-};
-
-export const isPast = (date: Date | string): boolean => {
-  const dateObj = typeof date === 'string' ? parseISO(date) : date;
-  return startOfDay(dateObj) < startOfDay(new Date());
-};
-
-export const isFuture = (date: Date | string): boolean => {
-  const dateObj = typeof date === 'string' ? parseISO(date) : date;
-  return startOfDay(dateObj) > startOfDay(new Date());
-};
+export const parseTimePure = (time: string): Date => parse(time.slice(0, 5), 'HH:mm', new Date(0));

@@ -8,7 +8,7 @@ use crate::models::user::{
     states_match_pure,
 };
 
-const VISITS_MAX: u32 = 200_000;
+const VISITS_MAX: u32 = 10_000_000;
 
 pub struct Batch {
     pub before: UserState,

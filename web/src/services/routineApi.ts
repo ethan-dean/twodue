@@ -7,7 +7,6 @@ import type {
   RoutineCompletion,
   RoutineStepCompletion,
   RoutineAnalytics,
-  RoutineHistory,
   PendingRoutinePrompt,
   ScheduleEntry,
 } from '../types';
@@ -321,20 +320,6 @@ export const routineApi = {
           stepAnalytics {
             stepId stepText completedCount skippedCount completionRate
           }
-        }
-      }
-    `,
-      { routineId, startDate, endDate }
-    );
-  },
-
-  getHistory(routineId: number, startDate: string, endDate: string): Promise<RoutineHistory[]> {
-    return request(
-      'routineHistory',
-      `
-      query ($routineId: Int!, $startDate: Date!, $endDate: Date!) {
-        routineHistory(routineId: $routineId, startDate: $startDate, endDate: $endDate) {
-          ${HISTORY_FIELDS}
         }
       }
     `,
