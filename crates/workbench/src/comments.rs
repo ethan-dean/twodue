@@ -13,7 +13,8 @@ pub fn syntax_pure(path: &str) -> Option<Syntax> {
     let extension = name.rsplit('.').next().unwrap_or_default();
     match (name, extension) {
         ("Cargo.lock" | "package-lock.json", _) | (_, "json" | "sha256") => Some(Syntax::None),
-        (".gitignore" | ".env.example", _) | (_, "toml" | "yaml" | "sh") => Some(Syntax::Hashes),
+        (".gitignore" | ".dockerignore" | ".env.example" | "Dockerfile" | "Caddyfile", _)
+        | (_, "toml" | "yaml" | "sh") => Some(Syntax::Hashes),
         (_, "rs" | "proto" | "mjs") => Some(Syntax::Slashes),
         (_, "sql") => Some(Syntax::Dashes),
         (_, "graphql") => Some(Syntax::Graphql),

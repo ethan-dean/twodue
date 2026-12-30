@@ -47,10 +47,34 @@ The web app is static files served by the front proxy, which also falls back to 
 identity calls todos, lists and routines over gRPC, with message size limits raised to fit a 10 MB import. Import spans three databases and is not atomic: a failure can leave part of the data imported, and running it again duplicates that part. Import calls are not retried automatically. See `migration.md`.
 
 ## Deploy
-The deploy target is Docker, set up later. Development happens on NixOS, but nothing in the repo may depend on Nix: every service is a plain Linux binary configured only by environment variables, writing nothing to local disk, so each fits one image. Local runs start PostgreSQL, NATS and the router as ordinary processes.
+Production runs in Docker with `compose.yaml`. Development runs the same programs as ordinary processes through `./dev.sh` and does not need Docker. Nothing in the repo may depend on Nix.
 
-The `MALLOC_*` settings in `.env.example` belong in every image. They make glibc return memory after password hashing and large imports; without them identity keeps several hundred MB.
+Two images come from one `Dockerfile`:
 
-`end_to_end` records each pass in `.local/end_to_end_passes/` under a hash of the four service binaries and the router configuration. `end_to_end gate` exits non-zero unless the current build has a pass. The deploy step must call it.
+| Image | Holds |
+|---|---|
+| `twodue/backend` | the four services and Hive Router; each container runs one of them |
+| `twodue/web` | Caddy, the only container with published ports. It sends `/graphql` and `/ws` to the router and serves `/srv` for every other path |
 
-The E2E gate is described in `CLAUDE.md`.
+PostgreSQL and NATS use their official images at the versions the end-to-end suite runs against. The backend containers have a read-only disk.
+
+**Gate.** The `tested` stage runs the end-to-end suite on the exact binaries that go into the image, so a backend image cannot be built from a failing build. Docker reuses the result until something copied into that stage changes.
+
+**First deploy.** The server needs Docker with Compose, and `openssl`.
+1. `./deploy.sh USER@HOST` copies the configuration to `~/twodue`, creates the database password and signing key, and stops.
+2. On the server, fill in `~/twodue/.env`: `RESEND_API_KEY`, `APP_URL`, and how the site is reached. By default Caddy listens on `127.0.0.1:8080` for a proxy that already handles HTTPS. To let Caddy handle HTTPS itself, set `SITE_ADDRESS` to the domain, `HTTP_BIND=80` and `HTTPS_BIND=443`.
+3. Run `./deploy.sh USER@HOST` again.
+
+**Later deploys.** `./deploy.sh USER@HOST` with a clean working tree. Images are tagged with the commit, sent over SSH, and started; the command waits until every container is healthy. There is a short interruption while containers are replaced.
+
+**Going back.** On the server run `deploy/prepare.sh OLD_TAG && docker compose up --detach --wait`. Images are kept for 30 days. Migrations are not undone.
+
+**Another processor type.** If the server is not the same type as this machine, clone the repo on the server, run `deploy/prepare.sh TAG`, then `docker compose build && docker compose up --detach --wait`. Building needs several GB of memory.
+
+**What to keep.** `~/twodue/.env`, `~/twodue/secrets/` and the `twodue_postgres` volume. Losing the key only logs everyone out. Nothing backs up the database yet.
+
+**Adding the web app.** Put it in `web/`, allow it in `.dockerignore`, add a Node stage that builds it, and copy its output to `/srv` in the `web` stage. Unknown paths already fall back to `index.html`. The backend stages do not copy `web/`, so a frontend change does not rerun the backend build.
+
+The `MALLOC_*` settings make glibc return memory after password hashing and large imports; without them identity keeps several hundred MB.
+
+`end_to_end gate` also works outside Docker: passes are recorded in `.local/end_to_end_passes/` under a hash of the binaries and router configuration.

@@ -1,0 +1,56 @@
+FROM rust:1.99.1-slim-trixie AS build
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /twodue
+COPY Cargo.toml Cargo.lock .env.example ./
+COPY crates crates
+COPY proto proto
+COPY docs/api docs/api
+COPY router router
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/cache \
+    CARGO_TARGET_DIR=/cache cargo build --release --locked --workspace --exclude simulation \
+    && mkdir -p target/release \
+    && for name in identity todos lists routines workbench end_to_end; do \
+        cp "/cache/release/$name" target/release/ || exit 1; \
+    done \
+    && cp "$(target/release/workbench router)" target/release/hive_router
+
+FROM nats:2.15.3 AS nats
+
+FROM postgres:17.12-trixie AS tested
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates procps \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=nats /nats-server /usr/local/bin/nats-server
+COPY --from=build --chown=postgres:postgres /twodue /twodue
+WORKDIR /twodue
+USER postgres
+RUN target/release/end_to_end && target/release/end_to_end gate
+
+FROM debian:trixie-20261218-slim AS backend
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --no-create-home twodue
+LABEL application=twodue
+ENV MALLOC_ARENA_MAX=1 MALLOC_MMAP_THRESHOLD_=131072 MALLOC_TRIM_THRESHOLD_=131072
+WORKDIR /twodue
+COPY --from=tested \
+    /twodue/target/release/identity \
+    /twodue/target/release/todos \
+    /twodue/target/release/lists \
+    /twodue/target/release/routines \
+    /twodue/target/release/hive_router \
+    /usr/local/bin/
+COPY --from=tested \
+    /twodue/router/router.yaml \
+    /twodue/router/supergraph.graphql \
+    router/
+USER twodue
+
+FROM caddy:2.11.9-alpine AS web
+LABEL application=twodue
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+RUN mkdir -p /srv

@@ -5,3 +5,4 @@ node_modules/
 !.env.example
 /.local
 /router/node_modules
+/secrets

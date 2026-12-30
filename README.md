@@ -18,6 +18,8 @@ target/release/end_to_end gate              fails unless this build has passed
 
 Needs Rust, a C compiler, protoc, PostgreSQL, NATS server and Node on the path.
 
+Deploy with `./deploy.sh USER@HOST`. First-time setup is in the Deploy section of the architecture.
+
 - Rules: [CLAUDE.md](CLAUDE.md)
 - Plan: [docs/plan.md](docs/plan.md)
 - Architecture: [docs/architecture.md](docs/architecture.md)

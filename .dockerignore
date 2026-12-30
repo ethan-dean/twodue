@@ -1,0 +1,10 @@
+*
+!Cargo.toml
+!Cargo.lock
+!.env.example
+!crates
+!proto
+!docs/api
+!router
+!deploy/Caddyfile
+**/node_modules

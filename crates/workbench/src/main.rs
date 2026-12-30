@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 use workbench::environment::{Environment, PORT_BASE_LOCAL, repository_root};
-use workbench::{check, mailbox};
+use workbench::{check, mailbox, router_binary};
 
 const USAGE: &str = "usage: ./dev.sh check | up | down";
 
@@ -46,6 +46,9 @@ async fn main() -> ExitCode {
             environment.stop();
             ExitCode::SUCCESS
         }
+        ["router"] => finish(router_binary::ensure(&root).await.map(|path| {
+            println!("{}", path.display());
+        })),
         ["mailbox", address] => {
             mailbox::serve(address).await;
             ExitCode::SUCCESS

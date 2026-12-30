@@ -1,0 +1,214 @@
+name: twodue
+
+x-limits: &limits
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-backend: &backend
+  <<: *limits
+  image: twodue/backend:${TWODUE_TAG:?}
+  pull_policy: never
+  build:
+    context: .
+    target: backend
+  read_only: true
+  cap_drop:
+    - ALL
+  stop_grace_period: 25s
+  pids_limit: 256
+
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 6
+  start_period: 60s
+  start_interval: 1s
+
+x-stores: &stores
+  postgres:
+    condition: service_healthy
+  nats:
+    condition: service_started
+
+services:
+  postgres:
+    <<: *limits
+    image: postgres:17.12-trixie
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=60
+      - -c
+      - max_wal_size=256MB
+    environment:
+      POSTGRES_USER: twodue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+    configs:
+      - source: databases
+        target: /docker-entrypoint-initdb.d/databases.sql
+        mode: 0444
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      <<: *health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "twodue", "-d", "routines"]
+    stop_grace_period: 60s
+    mem_limit: 384m
+
+  nats:
+    <<: *limits
+    image: nats:2.15.3
+    command: ["-js", "-sd", "/data"]
+    volumes:
+      - nats:/data
+    mem_limit: 128m
+
+  identity:
+    <<: *backend
+    command: ["identity"]
+    environment:
+      DEBUG: "false"
+      DATABASE_CONNECTIONS_MAX: "8"
+      NATS_URL: nats://nats:4222
+      IDENTITY_HTTP_ADDRESS: 0.0.0.0:4001
+      IDENTITY_GRPC_ADDRESS: 0.0.0.0:5001
+      IDENTITY_DATABASE_URL: postgres://twodue:${POSTGRES_PASSWORD:?}@postgres:5432/identity
+      IDENTITY_SIGNING_KEY_FILE: /run/secrets/signing_key
+      TODOS_GRPC_URL: http://todos:5002
+      LISTS_GRPC_URL: http://lists:5003
+      ROUTINES_GRPC_URL: http://routines:5004
+      RESEND_URL: ${RESEND_URL:-https://api.resend.com}
+      RESEND_API_KEY: ${RESEND_API_KEY:?}
+      EMAIL_FROM: ${EMAIL_FROM:?}
+      APP_URL: ${APP_URL:?}
+    secrets:
+      - signing_key
+    depends_on: *stores
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4001/health/ready"]
+    mem_limit: 512m
+
+  todos:
+    <<: *backend
+    command: ["todos"]
+    environment:
+      DEBUG: "false"
+      DATABASE_CONNECTIONS_MAX: "8"
+      NATS_URL: nats://nats:4222
+      TODOS_HTTP_ADDRESS: 0.0.0.0:4002
+      TODOS_GRPC_ADDRESS: 0.0.0.0:5002
+      TODOS_DATABASE_URL: postgres://twodue:${POSTGRES_PASSWORD:?}@postgres:5432/todos
+      IDENTITY_GRPC_URL: http://identity:5001
+    depends_on: *stores
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4002/health/ready"]
+    mem_limit: 256m
+
+  lists:
+    <<: *backend
+    command: ["lists"]
+    environment:
+      DEBUG: "false"
+      DATABASE_CONNECTIONS_MAX: "8"
+      NATS_URL: nats://nats:4222
+      LISTS_HTTP_ADDRESS: 0.0.0.0:4003
+      LISTS_GRPC_ADDRESS: 0.0.0.0:5003
+      LISTS_DATABASE_URL: postgres://twodue:${POSTGRES_PASSWORD:?}@postgres:5432/lists
+    depends_on: *stores
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4003/health/ready"]
+    mem_limit: 256m
+
+  routines:
+    <<: *backend
+    command: ["routines"]
+    environment:
+      DEBUG: "false"
+      DATABASE_CONNECTIONS_MAX: "8"
+      NATS_URL: nats://nats:4222
+      ROUTINES_HTTP_ADDRESS: 0.0.0.0:4004
+      ROUTINES_GRPC_ADDRESS: 0.0.0.0:5004
+      ROUTINES_DATABASE_URL: postgres://twodue:${POSTGRES_PASSWORD:?}@postgres:5432/routines
+      IDENTITY_GRPC_URL: http://identity:5001
+    depends_on: *stores
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4004/health/ready"]
+    mem_limit: 256m
+
+  router:
+    <<: *backend
+    command: ["hive_router"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4000"
+      ROUTER_CONFIG_FILE_PATH: router/router.yaml
+      IDENTITY_JWKS_URL: http://identity:4001/jwks
+      IDENTITY_HTTP_URL: http://identity:4001/graphql
+      TODOS_HTTP_URL: http://todos:4002/graphql
+      LISTS_HTTP_URL: http://lists:4003/graphql
+      ROUTINES_HTTP_URL: http://routines:4004/graphql
+    depends_on:
+      identity:
+        condition: service_healthy
+      todos:
+        condition: service_healthy
+      lists:
+        condition: service_healthy
+      routines:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4000/health"]
+    mem_limit: 256m
+
+  web:
+    <<: *limits
+    image: twodue/web:${TWODUE_TAG:?}
+    pull_policy: never
+    build:
+      context: .
+      target: web
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    ports:
+      - ${HTTP_BIND:?}:80
+      - ${HTTPS_BIND:?}:443
+    volumes:
+      - caddy:/data
+    depends_on:
+      router:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2019/config/"]
+    mem_limit: 128m
+
+configs:
+  databases:
+    content: |
+      CREATE DATABASE identity;
+      CREATE DATABASE todos;
+      CREATE DATABASE lists;
+      CREATE DATABASE routines;
+
+secrets:
+  signing_key:
+    file: ./secrets/signing_key.pem
+
+volumes:
+  postgres:
+  nats:
+  caddy:
