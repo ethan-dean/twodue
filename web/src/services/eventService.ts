@@ -1,16 +1,12 @@
 import type { EventMessage, EventType } from '../types';
-import { endSession, isUnauthenticatedPure, type GraphqlResult } from './api';
+import { endSession, isUnauthenticatedPure, operationPure, type GraphqlResult } from './api';
 
 const RECONNECT_ATTEMPTS_MAX = 100;
 const RECONNECT_DELAY_MS_MIN = 1_000;
 const RECONNECT_DELAY_MS_MAX = 30_000;
 const PING_INTERVAL_MS = 20_000;
 
-const SUBSCRIPTIONS: Record<string, string> = {
-  todoEvents: 'subscription { todoEvents { type data { date } timestamp } }',
-  laterListEvents: 'subscription { laterListEvents { type data { listId action } timestamp } }',
-  routineEvents: 'subscription { routineEvents { type data { routineId action } timestamp } }',
-};
+const SUBSCRIPTIONS = ['todoEvents', 'laterListEvents', 'routineEvents'] as const;
 
 interface SocketMessage {
   type: string;
@@ -113,8 +109,8 @@ class EventService {
   private receive(message: SocketMessage): void {
     switch (message.type) {
       case 'connection_ack':
-        Object.entries(SUBSCRIPTIONS).forEach(([id, query]) => {
-          this.send({ id, type: 'subscribe', payload: { query } });
+        SUBSCRIPTIONS.forEach(id => {
+          this.send({ id, type: 'subscribe', payload: operationPure(id) });
         });
         break;
       case 'ping':

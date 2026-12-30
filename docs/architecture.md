@@ -43,6 +43,9 @@ The timezone cache is eventually consistent: a query sent immediately after `upd
 - Request deduplication to subgraphs is off, so two users never share a response.
 - 1000 long-lived connections. Limits on depth, aliases, tokens and header size.
 - Introspection is off. CORS allows the production web domains and local dev ports.
+- Only listed queries run. `web/operations.graphql` and `mobile/operations.graphql` hold every query the apps use. `node router/compose.mjs` checks them against the contract and writes `router/operations.json`, plus the ids each app sends as `extensions.id`, over HTTP and WebSocket. Query text is refused.
+- Ids are hashes of the query, and `compose.mjs` never removes one, because installed iPhone apps keep sending old ids. A contract change that breaks a listed query fails the check. `compose.mjs --prune` removes the unused ones: only when no older app is still in use.
+- `./dev.sh up` starts a second router on port 4114 that accepts any query, for the test suites. It is not in the images.
 - `router/supergraph.graphql` is composed from `docs/api/*.graphql` by `node router/compose.mjs`. The check command fails if it is stale.
 
 The web app in `web/` is static files served by the front proxy on the same origin as `/graphql` and `/ws`, so it has no address settings. The proxy also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
@@ -70,6 +73,22 @@ PostgreSQL and NATS use their official images at the versions the end-to-end sui
 1. `./deploy.sh USER@HOST` copies the configuration to `~/twodue`, creates the database password and signing key, and stops.
 2. On the server, fill in `~/twodue/.env`: `RESEND_API_KEY`, `APP_URL`, and how the site is reached. By default Caddy listens on `127.0.0.1:8080` for a proxy that already handles HTTPS. To let Caddy handle HTTPS itself, set `SITE_ADDRESS` to the domain, `HTTP_BIND=80` and `HTTPS_BIND=443`.
 3. Run `./deploy.sh USER@HOST` again.
+
+**Trying the images on one machine.** `./local.sh up` builds the same images and runs them with the same `compose.yaml` on http://localhost:8080, with its own database. Emails are caught instead of sent: `./local.sh link EMAIL` prints the links sent to an address. `./local.sh down` stops it and `./local.sh erase` also deletes its data. The first build takes a while, as it runs both end-to-end suites.
+
+**Behind nginx.** Keep the default `HTTP_BIND` and send the domain to it, with WebSocket upgrades:
+
+```
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 120s;
+    client_max_body_size 12m;
+}
+```
 
 **Later deploys.** `./deploy.sh USER@HOST` with a clean working tree. Images are tagged with the commit, sent over SSH, and started; the command waits until every container is healthy. There is a short interruption while containers are replaced.
 

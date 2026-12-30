@@ -17,20 +17,21 @@ Swift and SwiftUI, iOS 17 or later, no third-party packages. Needs a Mac with Xc
 2. Delete its `SERVER_ADDRESS` line to use the defaults: `http://127.0.0.1:4100` for debug builds, `https://twodue.ethandean.dev` for release builds. Setting it changes both. Write `//` as `/$()/`, because `//` starts a comment there. Release builds accept only `https`.
 3. `open mobile/Twodue.xcodeproj`, choose an iPhone simulator and run.
 
-## Backend for the simulator
-The simulator shares the Mac's network. `./dev.sh up` runs only on Linux, because it downloads the Linux build of Hive Router. Start it on the Linux machine, then forward its ports to the Mac and leave this running:
-
+## Backend on the Mac
 ```
-ssh -N -L 4100:127.0.0.1:4100 -L 4112:127.0.0.1:4112 USER@HOST
-```
-
-If the Linux machine runs no SSH server, turn on Remote Login on the Mac (System Settings, General, Sharing) and run this on the Linux machine instead:
-
-```
-ssh -N -R 4100:127.0.0.1:4100 -R 4112:127.0.0.1:4112 USER@MAC
+brew install rust protobuf postgresql@17 nats-server node
+export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+./dev.sh up
 ```
 
-For a debug build on a real iPhone, forward from the Mac with `-L 0.0.0.0:4100:127.0.0.1:4100`, set `SERVER_ADDRESS` to the Mac's own address on port 4100, and keep both on the same Wi-Fi.
+The simulator shares the Mac's network, so it needs no other setup. `./dev.sh down` stops the backend. The app talks to port 4100, which accepts only the queries in `operations.json`; the UI tests set things up through port 4114, which accepts any query and exists only in development.
+
+To use a backend on another machine instead, run `ssh -N -L 4100:127.0.0.1:4100 -L 4112:127.0.0.1:4112 -L 4114:127.0.0.1:4114 USER@HOST`.
+
+For a debug build on a real iPhone, the backend must be reachable from the network: run `ssh -N -L 0.0.0.0:4180:127.0.0.1:4100 localhost` with Remote Login on, set `SERVER_ADDRESS` to the Mac's own address on port 4180, and keep both on the same Wi-Fi.
+
+## Queries
+The app's queries are in `mobile/operations.graphql`. After changing one, run `node router/compose.mjs`. A changed query gets a new id, and the old one stays in `router/operations.json` so installed apps keep working. Deploy the server before installing the new app.
 
 ## UI tests
 ```

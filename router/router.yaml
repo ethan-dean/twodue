@@ -16,6 +16,16 @@ limits:
   max_directives:
     n: 10
 introspection: false
+persisted_documents:
+  enabled: true
+  require_id: true
+  storage:
+    type: file
+    path: ./operations.json
+    watch: false
+  selectors:
+    - type: json_path
+      path: extensions.id
 error_masking:
   all:
     enabled: false

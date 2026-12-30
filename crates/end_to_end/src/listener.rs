@@ -72,7 +72,7 @@ pub async fn receive(socket: &mut Socket, timeout: Duration) -> Option<Value> {
 
 impl Api {
     pub fn socket_url_pure(&self) -> String {
-        let url = self.environment.url_pure(0);
+        let url = self.environment.open_router_url_pure();
         format!("{}/ws", url.replacen("http", "ws", 1))
     }
 

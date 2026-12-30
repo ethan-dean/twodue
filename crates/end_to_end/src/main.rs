@@ -60,6 +60,7 @@ const TOGETHER: &[Scenario] = scenarios![
     access::isolation,
     access::anonymous,
     access::tokens,
+    access::only_listed_operations,
     changes::monthly_and_yearly_include_their_start,
     changes::past_recurring_todo_starts_on_its_date,
     changes::moved_todo_goes_after_the_unfinished,

@@ -1,6 +1,7 @@
 use foundation::timezones::today_pure;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,8 +17,15 @@ const IMPORT_TIME_MAX: Duration = Duration::from_secs(60);
 const IMPORT_MEMORY_MAX: u64 = 700;
 const RECORDS: u32 = 100_000;
 const RECORDS_PER_DAY: u32 = 250;
-pub const PROCESSES: [&str; 7] = [
-    "router", "identity", "todos", "lists", "routines", "postgres", "nats",
+pub const PROCESSES: [&str; 8] = [
+    "router",
+    "router_open",
+    "identity",
+    "todos",
+    "lists",
+    "routines",
+    "postgres",
+    "nats",
 ];
 
 fn kilobytes_pure(text: &str, key: &str) -> u64 {
@@ -32,8 +40,24 @@ fn group_of(process: &Path) -> Option<u32> {
     rest.split(' ').nth(2)?.parse().ok()
 }
 
+fn resident_megabytes(group: u32) -> u64 {
+    let output = Command::new("ps")
+        .args(["-ax", "-o", "pgid=,rss="])
+        .output();
+    let listing = output.expect("processes are listed").stdout;
+    let listing = String::from_utf8_lossy(&listing);
+    let sizes = listing.lines().filter_map(|line| {
+        let (owner, size) = line.trim().split_once(' ')?;
+        (owner.parse() == Ok(group)).then(|| size.trim().parse::<u64>().ok())?
+    });
+    sizes.sum::<u64>() / 1024
+}
+
 fn megabytes(api: &Api, name: &str) -> u64 {
     let group = api.environment.pid(name).expect("the process runs");
+    if !cfg!(target_os = "linux") {
+        return resident_megabytes(group);
+    }
     let processes = std::fs::read_dir("/proc").expect("processes are listed");
     let paths = processes.filter_map(|entry| Some(entry.ok()?.path()));
     let members = paths.filter(|path| group_of(path) == Some(group));
@@ -46,6 +70,9 @@ fn megabytes(api: &Api, name: &str) -> u64 {
 
 fn peak_megabytes(api: &Api, name: &str) -> u64 {
     let pid = api.environment.pid(name).expect("the process runs");
+    if !cfg!(target_os = "linux") {
+        return resident_megabytes(pid);
+    }
     let status = std::fs::read_to_string(format!("/proc/{pid}/status"));
     kilobytes_pure(&status.expect("the process runs"), "VmHWM:") / 1024
 }
@@ -195,7 +222,7 @@ pub async fn large_import(api: Arc<Api>) {
     assert!(reply["success"] == true, "{reply}");
     assert!(reply["stats"]["todosImported"] == RECORDS);
     assert!(elapsed < IMPORT_TIME_MAX, "the import took {elapsed:?}");
-    let peaks = ["router", "identity", "todos"].map(|name| (name, peak_megabytes(&api, name)));
+    let peaks = ["router_open", "identity", "todos"].map(|name| (name, peak_megabytes(&api, name)));
     println!("import of {RECORDS} records: {elapsed:?}, peak MB {peaks:?}");
     assert!(peaks.iter().all(|(_, peak)| *peak < IMPORT_MEMORY_MAX));
     let export = session.ok("exportData", json!({})).await;

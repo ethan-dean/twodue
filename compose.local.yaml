@@ -1,0 +1,15 @@
+services:
+  mailbox:
+    image: twodue/tested:${TWODUE_TAG:?}
+    pull_policy: never
+    build:
+      context: .
+      target: tested
+    command: ["target/release/workbench", "mailbox", "0.0.0.0:4112"]
+    ports:
+      - 127.0.0.1:8025:4112
+    mem_limit: 64m
+
+secrets:
+  signing_key:
+    file: ./.local/docker/signing_key.pem

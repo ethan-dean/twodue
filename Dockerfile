@@ -47,6 +47,7 @@ COPY --from=tested \
 COPY --from=tested \
     /twodue/router/router.yaml \
     /twodue/router/supergraph.graphql \
+    /twodue/router/operations.json \
     router/
 USER twodue
 

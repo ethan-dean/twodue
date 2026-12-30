@@ -152,7 +152,7 @@ pub async fn stuck_at_router(api: Arc<Api>) {
     let session = api.user("stuckrouter").await;
     let payload = json!({ "Authorization": format!("Bearer {}", session.token) });
     let url = api.socket_url_pure();
-    let port = api.environment.port_base;
+    let port = api.environment.open_router_port_pure();
     let mut stuck = stuck_socket(&url, port, payload).await;
     send(&mut stuck, subscribe_pure(&"x".repeat(BULKY_BYTES)))
         .await
@@ -167,8 +167,8 @@ pub async fn stuck_at_router(api: Arc<Api>) {
 pub async fn second_instance(api: Arc<Api>) {
     let session = api.user("copies").await;
     let other = api.user("copiesother").await;
-    let http = api.environment.port_base + 14;
-    let grpc = api.environment.port_base + 15;
+    let http = api.environment.port_base + 16;
+    let grpc = api.environment.port_base + 17;
     let settings = [
         ("TODOS_HTTP_ADDRESS", format!("127.0.0.1:{http}")),
         ("TODOS_GRPC_ADDRESS", format!("127.0.0.1:{grpc}")),

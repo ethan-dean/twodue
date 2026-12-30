@@ -64,7 +64,7 @@ impl Api {
     }
 
     pub async fn send(&self, token: Option<&str>, body: &Value) -> Result<Value, String> {
-        let url = format!("{}/graphql", self.environment.url_pure(0));
+        let url = format!("{}/graphql", self.environment.open_router_url_pure());
         let mut request = self.http.post(url).json(body);
         if let Some(token) = token {
             request = request.header("authorization", format!("Bearer {token}"));

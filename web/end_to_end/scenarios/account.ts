@@ -1,3 +1,4 @@
+import operationIds from '../../src/services/operations.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
@@ -97,12 +98,12 @@ const preferences: Scenario = {
     await page.getByTitle(/Switch to/).click();
     assert.equal(await page.locator('html.dark-theme').count(), 1);
     const saved = page.waitForResponse(response =>
-      (response.request().postData() ?? '').includes('updateAccentColor')
+      (response.request().postData() ?? '').includes(operationIds.updateAccentColor)
     );
     await page.getByTitle('Purple').click();
     await saved;
     const moved = page.waitForResponse(response =>
-      (response.request().postData() ?? '').includes('updateTimezone')
+      (response.request().postData() ?? '').includes(operationIds.updateTimezone)
     );
     await page.locator('.timezone-trigger').click();
     await page.getByPlaceholder('Search timezones...').fill('nowhere');

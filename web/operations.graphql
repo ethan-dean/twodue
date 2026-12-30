@@ -1,0 +1,523 @@
+mutation register($email: String!, $password: String!, $timezone: String) {
+  register(email: $email, password: $password, timezone: $timezone) {
+    message
+    email
+  }
+}
+
+mutation login($email: String!, $password: String!) {
+  login(email: $email, password: $password) {
+    token
+    user {
+      ...UserFields
+    }
+  }
+}
+
+mutation requestPasswordReset($email: String!) {
+  requestPasswordReset(email: $email) {
+    message
+  }
+}
+
+mutation resetPassword($token: String!, $newPassword: String!) {
+  resetPassword(token: $token, newPassword: $newPassword) {
+    message
+  }
+}
+
+mutation verifyEmail($token: String!) {
+  verifyEmail(token: $token) {
+    message
+  }
+}
+
+query laterLists {
+  laterLists {
+    id
+    listName
+  }
+}
+
+mutation createLaterList($listName: String!) {
+  createLaterList(listName: $listName) {
+    id
+    listName
+  }
+}
+
+mutation updateLaterListName($id: Int!, $listName: String!) {
+  updateLaterListName(id: $id, listName: $listName) {
+    id
+    listName
+  }
+}
+
+mutation deleteLaterList($id: Int!) {
+  deleteLaterList(id: $id) {
+    message
+  }
+}
+
+query laterListTodos($listId: Int!) {
+  laterListTodos(listId: $listId) {
+    ...ItemFields
+  }
+}
+
+mutation createLaterListTodo($listId: Int!, $text: String!) {
+  createLaterListTodo(listId: $listId, text: $text) {
+    ...ItemFields
+  }
+}
+
+mutation updateLaterListTodoText($listId: Int!, $id: Int!, $text: String!) {
+  updateLaterListTodoText(listId: $listId, id: $id, text: $text) {
+    ...ItemFields
+  }
+}
+
+mutation updateLaterListTodoPosition($listId: Int!, $id: Int!, $position: Int!) {
+  updateLaterListTodoPosition(listId: $listId, id: $id, position: $position) {
+    ...ItemFields
+  }
+}
+
+mutation completeLaterListTodo($listId: Int!, $id: Int!) {
+  completeLaterListTodo(listId: $listId, id: $id) {
+    ...ItemFields
+  }
+}
+
+mutation uncompleteLaterListTodo($listId: Int!, $id: Int!) {
+  uncompleteLaterListTodo(listId: $listId, id: $id) {
+    ...ItemFields
+  }
+}
+
+mutation deleteLaterListTodo($listId: Int!, $id: Int!) {
+  deleteLaterListTodo(listId: $listId, id: $id) {
+    message
+  }
+}
+
+query routines {
+  routines {
+    id
+    name
+    stepCount
+  }
+}
+
+query routine($id: Int!) {
+  routine(id: $id) {
+    id
+    name
+    steps {
+      id
+      text
+      notes
+      position
+    }
+    schedules {
+      id
+      dayOfWeek
+      promptTime
+    }
+  }
+}
+
+mutation createRoutine($name: String!) {
+  createRoutine(name: $name) {
+    id
+    name
+    stepCount
+  }
+}
+
+mutation updateRoutineName($id: Int!, $name: String!) {
+  updateRoutineName(id: $id, name: $name) {
+    id
+    name
+    stepCount
+  }
+}
+
+mutation deleteRoutine($id: Int!) {
+  deleteRoutine(id: $id) {
+    message
+  }
+}
+
+mutation createRoutineStep($routineId: Int!, $text: String!, $notes: String) {
+  createRoutineStep(routineId: $routineId, text: $text, notes: $notes) {
+    id
+    text
+    notes
+    position
+  }
+}
+
+mutation updateRoutineStepText($routineId: Int!, $stepId: Int!, $text: String!) {
+  updateRoutineStepText(routineId: $routineId, stepId: $stepId, text: $text) {
+    id
+    text
+    notes
+    position
+  }
+}
+
+mutation updateRoutineStepNotes($routineId: Int!, $stepId: Int!, $notes: String) {
+  updateRoutineStepNotes(routineId: $routineId, stepId: $stepId, notes: $notes) {
+    id
+    text
+    notes
+    position
+  }
+}
+
+mutation updateRoutineStepPosition($routineId: Int!, $stepId: Int!, $position: Int!) {
+  updateRoutineStepPosition(
+    routineId: $routineId
+    stepId: $stepId
+    position: $position
+  ) {
+    id
+    text
+    notes
+    position
+  }
+}
+
+mutation deleteRoutineStep($routineId: Int!, $stepId: Int!) {
+  deleteRoutineStep(routineId: $routineId, stepId: $stepId) {
+    message
+  }
+}
+
+mutation setRoutineSchedules($routineId: Int!, $schedules: [RoutineScheduleInput!]) {
+  setRoutineSchedules(routineId: $routineId, schedules: $schedules) {
+    id
+    dayOfWeek
+    promptTime
+  }
+}
+
+query pendingRoutinePrompts {
+  pendingRoutinePrompts {
+    routineId
+    routineName
+    stepCount
+    scheduledTime
+  }
+}
+
+mutation dismissRoutinePrompt($routineId: Int!) {
+  dismissRoutinePrompt(routineId: $routineId) {
+    message
+  }
+}
+
+mutation quickCompleteRoutine($routineId: Int!, $completedStepIds: [Int!]) {
+  quickCompleteRoutine(routineId: $routineId, completedStepIds: $completedStepIds) {
+    ...CompletionFields
+    stepCompletions {
+      ...StepCompletionFields
+    }
+  }
+}
+
+mutation startRoutine($routineId: Int!) {
+  startRoutine(routineId: $routineId) {
+    ...CompletionFields
+    stepCompletions {
+      ...StepCompletionFields
+    }
+  }
+}
+
+query activeRoutineExecution($routineId: Int!) {
+  activeRoutineExecution(routineId: $routineId) {
+    ...CompletionFields
+    stepCompletions {
+      ...StepCompletionFields
+    }
+  }
+}
+
+mutation completeRoutineStep($completionId: Int!, $stepId: Int!, $action: String!) {
+  completeRoutineStep(
+    completionId: $completionId
+    stepId: $stepId
+    action: $action
+  ) {
+    ...StepCompletionFields
+  }
+}
+
+mutation finishRoutineExecution($completionId: Int!) {
+  finishRoutineExecution(completionId: $completionId) {
+    ...CompletionFields
+    stepCompletions {
+      ...StepCompletionFields
+    }
+  }
+}
+
+mutation abandonRoutineExecution($completionId: Int!) {
+  abandonRoutineExecution(completionId: $completionId) {
+    ...CompletionFields
+    stepCompletions {
+      ...StepCompletionFields
+    }
+  }
+}
+
+query routineAnalytics($routineId: Int!, $startDate: Date!, $endDate: Date!) {
+  routineAnalytics(
+    routineId: $routineId
+    startDate: $startDate
+    endDate: $endDate
+  ) {
+    routineId
+    routineName
+    calendarData
+    currentStreak
+    longestStreak
+    completionRate
+    totalCompletions
+    totalAbandoned
+    stepAnalytics {
+      stepId
+      stepText
+      completedCount
+      skippedCount
+      completionRate
+    }
+  }
+}
+
+query todos($startDate: Date, $endDate: Date) {
+  todos(startDate: $startDate, endDate: $endDate) {
+    ...TodoFields
+  }
+}
+
+mutation createTodo($text: String!, $assignedDate: Date!) {
+  createTodo(text: $text, assignedDate: $assignedDate) {
+    ...TodoFields
+  }
+}
+
+mutation updateTodoText($id: Int!, $text: String!) {
+  updateTodoText(id: $id, text: $text) {
+    ...TodoFields
+  }
+}
+
+mutation updateTodoPosition($id: Int!, $position: Int!) {
+  updateTodoPosition(id: $id, position: $position) {
+    ...TodoFields
+  }
+}
+
+mutation updateTodoAssignedDate($id: Int!, $toDate: Date!) {
+  updateTodoAssignedDate(id: $id, toDate: $toDate) {
+    ...TodoFields
+  }
+}
+
+mutation completeTodo($id: Int!) {
+  completeTodo(id: $id) {
+    ...TodoFields
+  }
+}
+
+mutation uncompleteTodo($id: Int!) {
+  uncompleteTodo(id: $id) {
+    ...TodoFields
+  }
+}
+
+mutation deleteTodo($id: Int!, $deleteAllFuture: Boolean) {
+  deleteTodo(id: $id, deleteAllFuture: $deleteAllFuture) {
+    message
+  }
+}
+
+mutation completeVirtualTodo($recurringTodoId: Int!, $instanceDate: Date!) {
+  completeVirtualTodo(
+    recurringTodoId: $recurringTodoId
+    instanceDate: $instanceDate
+  ) {
+    ...TodoFields
+  }
+}
+
+mutation updateVirtualTodoText($recurringTodoId: Int!, $instanceDate: Date!, $text: String!) {
+  updateVirtualTodoText(
+    recurringTodoId: $recurringTodoId
+    instanceDate: $instanceDate
+    text: $text
+  ) {
+    ...TodoFields
+  }
+}
+
+mutation updateVirtualTodoPosition($recurringTodoId: Int!, $instanceDate: Date!, $position: Int!) {
+  updateVirtualTodoPosition(
+    recurringTodoId: $recurringTodoId
+    instanceDate: $instanceDate
+    position: $position
+  ) {
+    ...TodoFields
+  }
+}
+
+mutation updateVirtualTodoAssignedDate($recurringTodoId: Int!, $instanceDate: Date!, $toDate: Date!) {
+  updateVirtualTodoAssignedDate(
+    recurringTodoId: $recurringTodoId
+    instanceDate: $instanceDate
+    toDate: $toDate
+  ) {
+    ...TodoFields
+  }
+}
+
+mutation deleteVirtualTodo($recurringTodoId: Int!, $instanceDate: Date!, $deleteAllFuture: Boolean) {
+  deleteVirtualTodo(
+    recurringTodoId: $recurringTodoId
+    instanceDate: $instanceDate
+    deleteAllFuture: $deleteAllFuture
+  ) {
+    message
+  }
+}
+
+query me {
+  me {
+    ...UserFields
+  }
+}
+
+mutation updateTimezone($timezone: String!) {
+  updateTimezone(timezone: $timezone) {
+    ...UserFields
+  }
+}
+
+mutation updateAccentColor($accentColor: String) {
+  updateAccentColor(accentColor: $accentColor) {
+    ...UserFields
+  }
+}
+
+query exportData {
+  exportData
+}
+
+mutation importData($format: ImportFormat!, $data: JSON!) {
+  importData(format: $format, data: $data) {
+    success
+    message
+    stats {
+      ...StatsFields
+    }
+  }
+}
+
+subscription todoEvents {
+  todoEvents {
+    type
+    data {
+      date
+    }
+    timestamp
+  }
+}
+
+subscription laterListEvents {
+  laterListEvents {
+    type
+    data {
+      listId
+      action
+    }
+    timestamp
+  }
+}
+
+subscription routineEvents {
+  routineEvents {
+    type
+    data {
+      routineId
+      action
+    }
+    timestamp
+  }
+}
+
+fragment UserFields on User {
+  id
+  email
+  timezone
+  accentColor
+  createdAt
+  updatedAt
+}
+
+fragment ItemFields on LaterListTodo {
+  id
+  text
+  isCompleted
+  completedAt
+  position
+}
+
+fragment CompletionFields on RoutineCompletion {
+  id
+  date
+  startedAt
+  completedAt
+  status
+  totalSteps
+  completedSteps
+  skippedSteps
+  routineId
+  routineName
+}
+
+fragment StepCompletionFields on RoutineStepCompletion {
+  id
+  stepId
+  stepText
+  stepNotes
+  stepPosition
+  status
+  completedAt
+}
+
+fragment TodoFields on Todo {
+  id
+  text
+  assignedDate
+  instanceDate
+  position
+  recurringTodoId
+  isCompleted
+  completedAt
+  isRolledOver
+  isVirtual
+}
+
+fragment StatsFields on ImportStats {
+  todosImported
+  recurringTodosImported
+  laterListsImported
+  laterListTodosImported
+  routinesImported
+  routineStepsImported
+  skipRecurringImported
+  warnings
+}

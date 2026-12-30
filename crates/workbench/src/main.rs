@@ -18,6 +18,10 @@ async fn up(environment: &Environment) -> Result<(), String> {
         "GraphQL {}/graphql, WebSocket path /ws",
         environment.url_pure(0)
     );
+    println!(
+        "Tests   {}/graphql accepts any query",
+        environment.open_router_url_pure()
+    );
     println!("Email   {}/emails?to=", environment.mailbox_url_pure());
     Ok(())
 }

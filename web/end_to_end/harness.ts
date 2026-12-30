@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { Browser, BrowserContextOptions, Locator, Page } from 'playwright-core';
 
 export const WEB_URL = 'http://localhost:5173';
-const GRAPHQL_URL = `${WEB_URL}/graphql`;
+const GRAPHQL_URL = 'http://127.0.0.1:4114/graphql';
 const MAILBOX_URL = 'http://127.0.0.1:4112/emails?to=';
 const ACTION_TIMEOUT_MS = 10_000;
 const EMAIL_ATTEMPTS_MAX = 50;

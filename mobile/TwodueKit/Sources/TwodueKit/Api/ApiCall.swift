@@ -46,25 +46,30 @@ enum Argument: Encodable, Sendable {
 }
 
 struct ApiCall<Value: Decodable & Sendable>: Sendable {
-    let field: String
-    let document: String
+    let operation: Operation
     let variables: [String: Argument]
 
-    init(_ field: String, _ document: String, _ variables: [String: Argument] = [:]) {
-        precondition(!field.isEmpty)
-        precondition(document.contains(field))
-        self.field = field
-        self.document = document
+    init(_ operation: Operation, _ variables: [String: Argument] = [:]) {
+        self.operation = operation
         self.variables = variables
     }
 
     func bodyPure() throws -> Data {
-        try JSONEncoder().encode(RequestBody(query: document, variables: variables))
+        try JSONEncoder().encode(
+            RequestBody(extensions: OperationReference(operation), variables: variables))
+    }
+}
+
+struct OperationReference: Encodable {
+    let id: String
+
+    init(_ operation: Operation) {
+        id = operation.rawValue
     }
 }
 
 private struct RequestBody: Encodable {
-    let query: String
+    let extensions: OperationReference
     let variables: [String: Argument]
 }
 
@@ -114,7 +119,7 @@ func replyValuePure<Value: Decodable & Sendable>(
     if let failure = reply.errors?.first?.failure { throw failure }
     do {
         let container = try decoder.decode(ReplyData.self, from: data).data
-        return try container.decode(Value.self, forKey: FieldName(stringValue: call.field))
+        return try container.decode(Value.self, forKey: FieldName(stringValue: "\(call.operation)"))
     } catch {
         throw ApiFailure.unexpected
     }

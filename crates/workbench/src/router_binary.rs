@@ -28,8 +28,16 @@ const fn architecture_pure() -> &'static str {
     }
 }
 
+const fn system_pure() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    }
+}
+
 pub async fn ensure(root: &Path) -> Result<PathBuf, String> {
-    let asset = format!("hive_router_linux_{}", architecture_pure());
+    let asset = format!("hive_router_{}_{}", system_pure(), architecture_pure());
     let listing = std::fs::read_to_string(root.join("router/hive_router.sha256"))
         .map_err(|error| error.to_string())?;
     let expected = expected_hash_pure(&listing, &asset).ok_or("no checksum for this machine")?;

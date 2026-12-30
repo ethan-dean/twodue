@@ -58,11 +58,11 @@ enum Subscription: String, CaseIterable, Sendable {
     case laterListEvents
     case routineEvents
 
-    var document: String {
+    var operation: Operation {
         switch self {
-        case .todoEvents: "subscription { todoEvents { type data { date } } }"
-        case .laterListEvents: "subscription { laterListEvents { data { listId action } } }"
-        case .routineEvents: "subscription { routineEvents { data { routineId action } } }"
+        case .todoEvents: .todoEvents
+        case .laterListEvents: .laterListEvents
+        case .routineEvents: .routineEvents
         }
     }
 

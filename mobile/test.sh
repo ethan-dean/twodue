@@ -2,11 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 server="${TWODUE_SERVER:-http://127.0.0.1:4100}"
+open_server="${TWODUE_OPEN_SERVER:-http://127.0.0.1:4114}"
 mailbox="${TWODUE_MAILBOX:-http://127.0.0.1:4112}"
 if ! curl --silent --fail --max-time 5 --output /dev/null \
   --header "Content-Type: application/json" --data '{"query":"{ __typename }"}' \
-  "$server/graphql"; then
-  echo "no backend answers at $server" >&2
+  "$open_server/graphql"; then
+  echo "no backend answers at $open_server" >&2
   exit 1
 fi
 if ! curl --silent --fail --max-time 5 --output /dev/null "$mailbox/emails?to=nobody"; then
@@ -27,6 +28,7 @@ mkdir -p results
 result="results/$(date +%Y%m%d-%H%M%S).xcresult"
 echo "results and screenshots: mobile/$result"
 export TEST_RUNNER_TWODUE_SERVER="$server" TEST_RUNNER_TWODUE_MAILBOX="$mailbox"
+export TEST_RUNNER_TWODUE_OPEN_SERVER="$open_server"
 exec xcodebuild test -quiet -project Twodue.xcodeproj -scheme Twodue \
   -destination "id=$phone" -resultBundlePath "$result" \
   -test-iterations "${RUNS:-1}" ${only[@]+"${only[@]}"}

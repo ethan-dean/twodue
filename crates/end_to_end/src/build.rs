@@ -2,9 +2,10 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use workbench::environment::SERVICES;
 
-const CONFIGURATION: [&str; 3] = [
+const CONFIGURATION: [&str; 4] = [
     "router/router.yaml",
     "router/supergraph.graphql",
+    "router/operations.json",
     "router/hive_router.sha256",
 ];
 

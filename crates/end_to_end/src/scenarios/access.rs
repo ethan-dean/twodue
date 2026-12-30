@@ -1,9 +1,10 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::api::{Api, PASSWORD, Session, now};
-use crate::listener::Listener;
+use crate::listener::{Listener, open, receive, send};
 
 const PUBLIC: [&str; 5] = [
     "login",
@@ -14,6 +15,9 @@ const PUBLIC: [&str; 5] = [
 ];
 const SUBSCRIPTIONS: [&str; 3] = ["todoEvents", "laterListEvents", "routineEvents"];
 const OWNED_OPERATIONS_MIN: usize = 35;
+const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
+const EVENT_DELAY: Duration = Duration::from_millis(700);
+const EVENT_ATTEMPTS_MAX: u32 = 20;
 
 struct Property {
     todo: Value,
@@ -272,7 +276,7 @@ pub async fn tokens(api: Arc<Api>) {
     }
     let login = json!({ "email": session.email, "password": PASSWORD });
     assert!(api.call(Some(&expired), "login", login).await.is_ok());
-    let url = format!("{}/graphql", api.environment.url_pure(0));
+    let url = format!("{}/graphql", api.environment.open_router_url_pure());
     let request = api
         .http
         .post(url)
@@ -284,4 +288,84 @@ pub async fn tokens(api: Arc<Api>) {
         reply["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED",
         "{reply}"
     );
+}
+
+fn listed_operations(api: &Api) -> Vec<(String, String)> {
+    let path = api.environment.root.join("router/operations.json");
+    let source = std::fs::read_to_string(path).expect("the list is readable");
+    let listed: Value = serde_json::from_str(&source).expect("the list is JSON");
+    let listed = listed.as_object().expect("the list maps ids to queries");
+    let pairs = listed.iter().map(|(id, text)| {
+        let text = text.as_str().expect("queries are text");
+        (id.clone(), text.to_owned())
+    });
+    pairs.collect()
+}
+
+fn listed_id_pure(listed: &[(String, String)], start: &str) -> String {
+    let found = listed.iter().find(|(_, text)| text.starts_with(start));
+    let (id, _) = found.unwrap_or_else(|| panic!("{start} is listed"));
+    id.clone()
+}
+
+pub async fn only_listed_operations(api: Arc<Api>) {
+    let session = api.user("listed").await;
+    let listed = listed_operations(&api);
+    let address = api.environment.url_pure(0);
+    let ask = async |body: Value| -> Value {
+        let request = api.http.post(format!("{address}/graphql")).json(&body);
+        let request = request.bearer_auth(&session.token);
+        let reply = request.send().await.expect("the router answers");
+        reply.json().await.expect("the answer is JSON")
+    };
+    let raw = "{ me { id } }";
+    for (body, code) in [
+        (json!({ "query": raw }), "PERSISTED_DOCUMENT_ID_REQUIRED"),
+        (
+            json!({ "query": raw, "extensions": { "id": "unknown" } }),
+            "PERSISTED_DOCUMENT_NOT_FOUND",
+        ),
+    ] {
+        let reply = ask(body).await;
+        assert!(reply["errors"][0]["extensions"]["code"] == code, "{reply}");
+        assert!(reply["data"].is_null(), "{reply}");
+    }
+    let id = listed_id_pure(&listed, "query me ");
+    let reply = ask(json!({ "query": "{ timezones }", "extensions": { "id": id } })).await;
+    assert!(reply["data"]["me"]["id"] == session.user_id, "{reply}");
+    assert!(reply["data"]["timezones"].is_null(), "{reply}");
+    only_listed_subscriptions(&session, &address, &listed).await;
+}
+
+async fn only_listed_subscriptions(session: &Session, address: &str, listed: &[(String, String)]) {
+    let url = format!("{}/ws", address.replacen("http", "ws", 1));
+    let payload = json!({ "Authorization": format!("Bearer {}", session.token) });
+    let mut socket = open(&url, payload).await.expect("the socket opens");
+    let raw = json!({ "query": "subscription { todoEvents { type } }" });
+    let raw = json!({ "id": "raw", "type": "subscribe", "payload": raw });
+    send(&mut socket, raw).await.expect("it is sent");
+    let refused = receive(&mut socket, REPLY_TIMEOUT)
+        .await
+        .expect("a refusal");
+    assert!(
+        refused
+            .to_string()
+            .contains("PERSISTED_DOCUMENT_ID_REQUIRED"),
+        "{refused}"
+    );
+    let id = listed_id_pure(listed, "subscription todoEvents ");
+    let payload = json!({ "extensions": { "id": id } });
+    let subscribe = json!({ "id": "listed", "type": "subscribe", "payload": payload });
+    send(&mut socket, subscribe).await.expect("it is sent");
+    for _ in 0..EVENT_ATTEMPTS_MAX {
+        session.add_todo("listed", 0).await;
+        let Some(message) = receive(&mut socket, EVENT_DELAY).await else {
+            continue;
+        };
+        if message["id"] == "listed" {
+            assert!(message["type"] == "next", "{message}");
+            return;
+        }
+    }
+    panic!("the listed subscription never became live");
 }

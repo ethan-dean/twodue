@@ -29,9 +29,10 @@ const scenarios: Scenario[] = [
 ];
 
 const findBrowser = (): string => {
+  if (process.env.CHROMIUM) return process.env.CHROMIUM;
   const directories = (process.env.PATH ?? '').split(':');
   const found = directories.map(entry => path.join(entry, 'chromium')).find(existsSync);
-  if (!found) throw new Error('chromium is not on the path');
+  if (!found) throw new Error('chromium is not on the path and CHROMIUM is not set');
   return found;
 };
 

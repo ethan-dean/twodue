@@ -25,7 +25,7 @@ Requirements for the twodue iPhone app: native, written in Swift with SwiftUI, i
 - [x] Debug builds use the local stack and release builds use the production address. Another address can be set without editing source, so a real phone can reach a test server.
 - [x] The repo's check command covers Swift: comments, line and function length, and direct clock, random and sleep calls outside one place for each. Only the line Swift requires at the top of the package file and Xcode's own project file are exempt.
 - [x] On this machine the logic package compiles with no warnings, and every other Swift file passes a syntax check.
-- [x] Backend and web images do not rebuild when only `mobile/` changes.
+- [x] Backend and web images do not rebuild when only `mobile/` changes, unless a query changes.
 - [x] The todue app icon is reused.
 
 ## 2. API and live updates

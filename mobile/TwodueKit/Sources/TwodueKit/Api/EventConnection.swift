@@ -12,7 +12,7 @@ func reconnectSecondsPure(attempt: Int32) -> Double {
 func subscribeTextPure(_ subscription: Subscription) -> String {
     """
     {"id":"\(subscription.rawValue)","type":"subscribe",\
-    "payload":{"query":"\(subscription.document)"}}
+    "payload":{"extensions":{"id":"\(subscription.operation.rawValue)"}}}
     """
 }
 

@@ -16,6 +16,8 @@ const PORT_NATS: u16 = 11;
 const PORT_POSTGRES: u16 = 10;
 const PORT_MAILBOX: u16 = 12;
 const PORT_NATS_MONITOR: u16 = 13;
+const PORT_ROUTER_OPEN: u16 = 14;
+const ENFORCED: &str = "require_id: true";
 const KEY_BITS: usize = 2048;
 const READY_ATTEMPTS_MAX: u32 = 600;
 const READY_DELAY: Duration = Duration::from_millis(100);
@@ -92,6 +94,14 @@ impl Environment {
         self.url_pure(PORT_MAILBOX)
     }
 
+    pub fn open_router_port_pure(&self) -> u16 {
+        self.port_base + PORT_ROUTER_OPEN
+    }
+
+    pub fn open_router_url_pure(&self) -> String {
+        self.url_pure(PORT_ROUTER_OPEN)
+    }
+
     pub fn database_url_pure(&self, name: &str) -> String {
         self.variables[&format!("{}_DATABASE_URL", name.to_uppercase())].clone()
     }
@@ -111,11 +121,35 @@ impl Environment {
         for name in SERVICES {
             self.wait_for_service(name).await?;
         }
+        self.start_routers(&router).await
+    }
+
+    async fn start_routers(&self, router: &Path) -> Result<(), String> {
         let mut command = Command::new(router);
         command.envs(&self.variables);
         self.spawn("router", command)?;
+        let mut command = Command::new(router);
+        command.envs(&self.variables);
+        command.env("PORT", self.open_router_port_pure().to_string());
+        command.env("ROUTER_CONFIG_FILE_PATH", self.write_open_configuration()?);
+        self.spawn("router_open", command)?;
         self.wait_for("router", &format!("{}/health", self.url_pure(0)))
-            .await
+            .await?;
+        let url = format!("{}/health", self.open_router_url_pure());
+        self.wait_for("router_open", &url).await
+    }
+
+    fn write_open_configuration(&self) -> Result<PathBuf, String> {
+        let directory = self.root.join("router");
+        let source = std::fs::read_to_string(directory.join("router.yaml"))
+            .map_err(|error| error.to_string())?;
+        assert!(source.matches(ENFORCED).count() == 1);
+        let open = source
+            .replace(ENFORCED, "require_id: false")
+            .replace("path: ./", &format!("path: {}/", directory.display()));
+        let path = self.directory.join("router_open.yaml");
+        std::fs::write(&path, open).map_err(|error| error.to_string())?;
+        std::path::absolute(path).map_err(|error| error.to_string())
     }
 
     fn write_signing_key(&self) -> Result<(), String> {
@@ -159,6 +193,7 @@ impl Environment {
             command.args(["-c", "log_statement=all", "-c", "log_line_prefix="]);
             command.args(["-c", "log_parameter_max_length=0"]);
         }
+        command.env("LC_ALL", "C");
         self.spawn("postgres", command)?;
         for _ in 0..READY_ATTEMPTS_MAX {
             if self.psql("postgres", "SELECT 1").is_ok() {
@@ -310,8 +345,13 @@ impl Environment {
 
     pub fn is_running(&self, name: &str) -> bool {
         self.pid(name).is_some_and(|pid| {
-            let status = std::fs::read_to_string(format!("/proc/{pid}/stat"));
-            status.is_ok_and(|status| !status.contains(") Z "))
+            let status = Command::new("ps")
+                .args(["-o", "stat=", "-p", &pid.to_string()])
+                .output();
+            status.is_ok_and(|status| {
+                let state = String::from_utf8_lossy(&status.stdout).trim().to_owned();
+                !state.is_empty() && !state.starts_with('Z')
+            })
         })
     }
 

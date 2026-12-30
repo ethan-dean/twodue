@@ -1,3 +1,5 @@
+import operationIds from './operations.json';
+
 const REQUEST_TIMEOUT_MS = 95_000;
 const UNEXPECTED_ERROR = 'An unexpected error occurred.';
 
@@ -25,13 +27,22 @@ const requestHeadersPure = (token: string | null): Record<string, string> => ({
   ...(token ? { Authorization: `Bearer ${token}` } : {}),
 });
 
-const send = async (query: string, variables: Record<string, unknown>): Promise<GraphqlResult> => {
+export type Operation = keyof typeof operationIds;
+
+export const operationPure = (operation: Operation): { extensions: { id: string } } => ({
+  extensions: { id: operationIds[operation] },
+});
+
+const send = async (
+  operation: Operation,
+  variables: Record<string, unknown>
+): Promise<GraphqlResult> => {
   let response: Response;
   try {
     response = await fetch('/graphql', {
       method: 'POST',
       headers: requestHeadersPure(localStorage.getItem('token')),
-      body: JSON.stringify({ query, variables }),
+      body: JSON.stringify({ ...operationPure(operation), variables }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
@@ -45,21 +56,20 @@ const send = async (query: string, variables: Record<string, unknown>): Promise<
 };
 
 export const request = async <T>(
-  field: string,
-  query: string,
+  operation: Operation,
   variables: Record<string, unknown> = {}
 ): Promise<T> => {
-  const result = await send(query, variables);
+  const result = await send(operation, variables);
   if (isUnauthenticatedPure(result)) {
     endSession();
   }
   if (result.errors?.length) {
     throw new Error(result.errors[0].message || UNEXPECTED_ERROR);
   }
-  if (!result.data || !(field in result.data)) {
+  if (!result.data || !(operation in result.data)) {
     throw new Error(UNEXPECTED_ERROR);
   }
-  return result.data[field] as T;
+  return result.data[operation] as T;
 };
 
 export const errorMessagePure = (error: unknown): string =>

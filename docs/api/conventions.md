@@ -16,6 +16,9 @@ Behaviour matches todue unless listed under Changes from todue or stated in a se
 ## Auth
 `Authorization: Bearer <token>` over HTTP. Over WebSocket the same value goes in the `connection_init` payload.
 
+## Queries
+The router runs only the queries listed in `router/operations.json`, named by `extensions.id` in the request or the `subscribe` payload. Other requests fail with `PERSISTED_DOCUMENT_ID_REQUIRED` or `PERSISTED_DOCUMENT_NOT_FOUND`. See `architecture.md`.
+
 ## Errors
 GraphQL `errors[0].message` carries todue's string. `errors[0].extensions.code`:
 

@@ -6,6 +6,7 @@ typealias Json = [String: Any]
 final class Backend {
     static let environment = ProcessInfo.processInfo.environment
     static let server = environment["TWODUE_SERVER"] ?? "http://127.0.0.1:4100"
+    static let openServer = environment["TWODUE_OPEN_SERVER"] ?? "http://127.0.0.1:4114"
     static let mailbox = environment["TWODUE_MAILBOX"] ?? "http://127.0.0.1:4112"
     static let password = "Passw0rd!"
 
@@ -55,7 +56,7 @@ final class Backend {
 
     @discardableResult
     func send(_ query: String, _ variables: Json = [:]) async throws -> Json {
-        guard let url = URL(string: "\(Self.server)/graphql") else {
+        guard let url = URL(string: "\(Self.openServer)/graphql") else {
             throw TestFailure("the server address is wrong")
         }
         var request = URLRequest(url: url)

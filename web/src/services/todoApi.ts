@@ -1,136 +1,41 @@
 import { request } from './api';
 import type { Todo } from '../types';
 
-const TODO_FIELDS = `
-  id text assignedDate instanceDate position recurringTodoId isCompleted completedAt
-  isRolledOver isVirtual
-`;
-
 export const todoApi = {
   getTodosForDateRange(startDate: string, endDate: string): Promise<Todo[]> {
-    return request(
-      'todos',
-      `
-      query ($startDate: Date, $endDate: Date) {
-        todos(startDate: $startDate, endDate: $endDate) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { startDate, endDate }
-    );
+    return request('todos', { startDate, endDate });
   },
 
   createTodo(text: string, assignedDate: string): Promise<Todo> {
-    return request(
-      'createTodo',
-      `
-      mutation ($text: String!, $assignedDate: Date!) {
-        createTodo(text: $text, assignedDate: $assignedDate) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { text, assignedDate }
-    );
+    return request('createTodo', { text, assignedDate });
   },
 
   updateTodoText(id: number, text: string): Promise<Todo> {
-    return request(
-      'updateTodoText',
-      `
-      mutation ($id: Int!, $text: String!) {
-        updateTodoText(id: $id, text: $text) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { id, text }
-    );
+    return request('updateTodoText', { id, text });
   },
 
   updateTodoPosition(id: number, position: number): Promise<Todo> {
-    return request(
-      'updateTodoPosition',
-      `
-      mutation ($id: Int!, $position: Int!) {
-        updateTodoPosition(id: $id, position: $position) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { id, position }
-    );
+    return request('updateTodoPosition', { id, position });
   },
 
   updateTodoAssignedDate(id: number, toDate: string): Promise<Todo> {
-    return request(
-      'updateTodoAssignedDate',
-      `
-      mutation ($id: Int!, $toDate: Date!) {
-        updateTodoAssignedDate(id: $id, toDate: $toDate) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { id, toDate }
-    );
+    return request('updateTodoAssignedDate', { id, toDate });
   },
 
   completeTodo(id: number): Promise<Todo> {
-    return request(
-      'completeTodo',
-      `
-      mutation ($id: Int!) {
-        completeTodo(id: $id) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { id }
-    );
+    return request('completeTodo', { id });
   },
 
   uncompleteTodo(id: number): Promise<Todo> {
-    return request(
-      'uncompleteTodo',
-      `
-      mutation ($id: Int!) {
-        uncompleteTodo(id: $id) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { id }
-    );
+    return request('uncompleteTodo', { id });
   },
 
   deleteTodo(id: number, deleteAllFuture = false): Promise<{ message: string }> {
-    return request(
-      'deleteTodo',
-      `
-      mutation ($id: Int!, $deleteAllFuture: Boolean) {
-        deleteTodo(id: $id, deleteAllFuture: $deleteAllFuture) {
-          message
-        }
-      }
-    `,
-      { id, deleteAllFuture }
-    );
+    return request('deleteTodo', { id, deleteAllFuture });
   },
 
   completeVirtualTodo(recurringTodoId: number, instanceDate: string): Promise<Todo> {
-    return request(
-      'completeVirtualTodo',
-      `
-      mutation ($recurringTodoId: Int!, $instanceDate: Date!) {
-        completeVirtualTodo(recurringTodoId: $recurringTodoId, instanceDate: $instanceDate) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { recurringTodoId, instanceDate }
-    );
+    return request('completeVirtualTodo', { recurringTodoId, instanceDate });
   },
 
   updateVirtualTodoText(
@@ -138,21 +43,7 @@ export const todoApi = {
     instanceDate: string,
     text: string
   ): Promise<Todo> {
-    return request(
-      'updateVirtualTodoText',
-      `
-      mutation ($recurringTodoId: Int!, $instanceDate: Date!, $text: String!) {
-        updateVirtualTodoText(
-          recurringTodoId: $recurringTodoId
-          instanceDate: $instanceDate
-          text: $text
-        ) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { recurringTodoId, instanceDate, text }
-    );
+    return request('updateVirtualTodoText', { recurringTodoId, instanceDate, text });
   },
 
   updateVirtualTodoPosition(
@@ -160,21 +51,7 @@ export const todoApi = {
     instanceDate: string,
     position: number
   ): Promise<Todo> {
-    return request(
-      'updateVirtualTodoPosition',
-      `
-      mutation ($recurringTodoId: Int!, $instanceDate: Date!, $position: Int!) {
-        updateVirtualTodoPosition(
-          recurringTodoId: $recurringTodoId
-          instanceDate: $instanceDate
-          position: $position
-        ) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { recurringTodoId, instanceDate, position }
-    );
+    return request('updateVirtualTodoPosition', { recurringTodoId, instanceDate, position });
   },
 
   updateVirtualTodoAssignedDate(
@@ -182,21 +59,7 @@ export const todoApi = {
     instanceDate: string,
     toDate: string
   ): Promise<Todo> {
-    return request(
-      'updateVirtualTodoAssignedDate',
-      `
-      mutation ($recurringTodoId: Int!, $instanceDate: Date!, $toDate: Date!) {
-        updateVirtualTodoAssignedDate(
-          recurringTodoId: $recurringTodoId
-          instanceDate: $instanceDate
-          toDate: $toDate
-        ) {
-          ${TODO_FIELDS}
-        }
-      }
-    `,
-      { recurringTodoId, instanceDate, toDate }
-    );
+    return request('updateVirtualTodoAssignedDate', { recurringTodoId, instanceDate, toDate });
   },
 
   deleteVirtualTodo(
@@ -204,20 +67,6 @@ export const todoApi = {
     instanceDate: string,
     deleteAllFuture = false
   ): Promise<{ message: string }> {
-    return request(
-      'deleteVirtualTodo',
-      `
-      mutation ($recurringTodoId: Int!, $instanceDate: Date!, $deleteAllFuture: Boolean) {
-        deleteVirtualTodo(
-          recurringTodoId: $recurringTodoId
-          instanceDate: $instanceDate
-          deleteAllFuture: $deleteAllFuture
-        ) {
-          message
-        }
-      }
-    `,
-      { recurringTodoId, instanceDate, deleteAllFuture }
-    );
+    return request('deleteVirtualTodo', { recurringTodoId, instanceDate, deleteAllFuture });
   },
 };
