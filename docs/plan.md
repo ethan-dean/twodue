@@ -150,5 +150,5 @@ PostgreSQL excludes its disk cache and most of its shared memory.
 
 ## Not in this plan
 - Running the production deploy. The Docker setup is in `architecture.md`.
-- Moving `web/` and `mobile/` into this repo and onto the new API.
+- Moving `mobile/` into this repo and onto the new API.
 - Moving real user data, and sending real email through Resend.

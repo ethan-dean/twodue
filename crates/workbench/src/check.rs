@@ -43,7 +43,12 @@ pub fn run(root: &Path) -> bool {
         eprintln!("{}:{}: {}", problem.path, problem.line, problem.text);
     }
     let composed = succeeds(root, "node", &["router/compose.mjs", "--check"]);
-    formatted && linted && composed && problems.is_empty()
+    let web = succeeds(
+        root,
+        "npm",
+        &["run", "--silent", "check", "--prefix", "web"],
+    );
+    formatted && linted && composed && web && problems.is_empty()
 }
 
 pub fn succeeds(root: &Path, program: &str, arguments: &[&str]) -> bool {

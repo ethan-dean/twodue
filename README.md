@@ -1,10 +1,11 @@
 # twodue
 
-Rust rewrite of the todue backend.
+Rust rewrite of todue: the backend and the web app.
 
 ```
 ./dev.sh up      build and start everything on ports 4100 to 4113
 ./dev.sh down    stop it
+npm run dev --prefix web    the web app on http://localhost:5173, after ./dev.sh up
 ./dev.sh check   formatting, lints and repo rules
 ./verify.sh      the check, the simulation, a long simulation and the end-to-end suite
 

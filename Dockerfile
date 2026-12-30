@@ -50,7 +50,14 @@ COPY --from=tested \
     router/
 USER twodue
 
+FROM node:24.24.0-trixie-slim AS web_build
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web ./
+RUN npm run build
+
 FROM caddy:2.11.9-alpine AS web
 LABEL application=twodue
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
-RUN mkdir -p /srv
+COPY --from=web_build /web/dist /srv

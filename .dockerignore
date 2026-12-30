@@ -6,5 +6,7 @@
 !proto
 !docs/api
 !router
+!web
 !deploy/Caddyfile
+**/dist
 **/node_modules

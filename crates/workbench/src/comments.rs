@@ -1,6 +1,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Syntax {
     Slashes,
+    Script,
+    Style,
     Dashes,
     Hashes,
     Graphql,
@@ -12,13 +14,21 @@ pub fn syntax_pure(path: &str) -> Option<Syntax> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let extension = name.rsplit('.').next().unwrap_or_default();
     match (name, extension) {
-        ("Cargo.lock" | "package-lock.json", _) | (_, "json" | "sha256") => Some(Syntax::None),
-        (".gitignore" | ".dockerignore" | ".env.example" | "Dockerfile" | "Caddyfile", _)
+        ("Cargo.lock" | "package-lock.json", _) | (_, "json" | "sha256" | "png") => {
+            Some(Syntax::None)
+        }
+        (
+            ".gitignore" | ".dockerignore" | ".prettierignore" | ".env.example" | "Dockerfile"
+            | "Caddyfile",
+            _,
+        )
         | (_, "toml" | "yaml" | "sh") => Some(Syntax::Hashes),
-        (_, "rs" | "proto" | "mjs") => Some(Syntax::Slashes),
+        (_, "rs" | "proto") => Some(Syntax::Slashes),
+        (_, "js" | "mjs" | "ts" | "tsx") => Some(Syntax::Script),
+        (_, "css") => Some(Syntax::Style),
         (_, "sql") => Some(Syntax::Dashes),
         (_, "graphql") => Some(Syntax::Graphql),
-        (_, "md") => Some(Syntax::Markup),
+        (_, "md" | "html") => Some(Syntax::Markup),
         _ => None,
     }
 }
@@ -26,15 +36,17 @@ pub fn syntax_pure(path: &str) -> Option<Syntax> {
 pub fn comment_lines_pure(source: &str, syntax: Syntax) -> Vec<u32> {
     match syntax {
         Syntax::None => Vec::new(),
-        Syntax::Slashes => scan_pure(source, &["//", "/*", "#[doc", "#![doc"], false),
-        Syntax::Dashes => scan_pure(source, &["--", "/*"], false),
-        Syntax::Graphql => scan_pure(source, &["#", "\"\"\""], false),
-        Syntax::Hashes => scan_pure(source, &["#"], true),
-        Syntax::Markup => scan_pure(source, &["<!--"], false),
+        Syntax::Slashes => scan_pure(source, &["//", "/*", "#[doc", "#![doc"], syntax),
+        Syntax::Script => scan_pure(source, &["//", "/*"], syntax),
+        Syntax::Style => scan_pure(source, &["/*"], syntax),
+        Syntax::Dashes => scan_pure(source, &["--", "/*"], syntax),
+        Syntax::Graphql => scan_pure(source, &["#", "\"\"\""], syntax),
+        Syntax::Hashes => scan_pure(source, &["#"], syntax),
+        Syntax::Markup => scan_pure(source, &["<!--"], syntax),
     }
 }
 
-fn scan_pure(source: &str, markers: &[&str], spaced: bool) -> Vec<u32> {
+fn scan_pure(source: &str, markers: &[&str], syntax: Syntax) -> Vec<u32> {
     let bytes = source.as_bytes();
     let mut lines = Vec::new();
     let mut line: u32 = 1;
@@ -48,7 +60,7 @@ fn scan_pure(source: &str, markers: &[&str], spaced: bool) -> Vec<u32> {
             .iter()
             .any(|marker| rest.starts_with(marker.as_bytes()));
         let separated = index == 0 || bytes[index - 1].is_ascii_whitespace();
-        if starts && (!spaced || separated) {
+        if starts && (syntax != Syntax::Hashes || separated) {
             lines.push(line);
             index += rest
                 .iter()
@@ -56,12 +68,30 @@ fn scan_pure(source: &str, markers: &[&str], spaced: bool) -> Vec<u32> {
                 .unwrap_or(rest.len());
             continue;
         }
-        let length = literal_length_pure(rest).max(1);
+        let quoted = syntax == Syntax::Script && (index == 0 || !in_word_pure(bytes[index - 1]));
+        let length = if quoted && rest[0] == b'\'' {
+            line_quoted_length_pure(rest)
+        } else {
+            literal_length_pure(rest).max(1)
+        };
         line += u32::try_from(rest[..length].iter().filter(|byte| **byte == b'\n').count())
             .expect("sources are small");
         index += length;
     }
     lines
+}
+
+const fn in_word_pure(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+}
+
+fn line_quoted_length_pure(rest: &[u8]) -> usize {
+    let length = quoted_length_pure(rest, b'\'').min(rest.len());
+    if rest[..length].contains(&b'\n') {
+        1
+    } else {
+        length
+    }
 }
 
 fn literal_length_pure(rest: &[u8]) -> usize {

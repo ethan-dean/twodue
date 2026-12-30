@@ -3,6 +3,8 @@
 ## Stack
 Rust, tokio, Cargo workspace. axum, async-graphql, async-graphql-axum with DataLoader. Hive Router. tonic, tonic-build, prost. PostgreSQL through sqlx. NATS and JetStream through async-nats. arc-swap. Email through Resend.
 
+Web: React, Vite, TypeScript, react-router, dnd-kit, date-fns, lucide. Requests and events go through two small modules of our own, `web/src/services/api.ts` and `eventService.ts`, not a GraphQL library.
+
 Supporting libraries: argon2, jsonwebtoken, rsa, sha2, rand, chrono, chrono-tz, serde, serde_json, reqwest with rustls, tracing, metrics, async-trait, futures, tokio-tungstenite.
 
 ## Services
@@ -41,7 +43,7 @@ The timezone cache is eventually consistent: a query sent immediately after `upd
 - Introspection is off. CORS allows the production web domains and local dev ports.
 - `router/supergraph.graphql` is composed from `docs/api/*.graphql` by `node router/compose.mjs`. The check command fails if it is stale.
 
-The web app is static files served by the front proxy, which also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
+The web app in `web/` is static files served by the front proxy on the same origin as `/graphql` and `/ws`, so it has no address settings. The proxy also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
 
 ## Import and export
 identity calls todos, lists and routines over gRPC, with message size limits raised to fit a 10 MB import. Import spans three databases and is not atomic: a failure can leave part of the data imported, and running it again duplicates that part. Import calls are not retried automatically. See `migration.md`.
@@ -54,7 +56,7 @@ Two images come from one `Dockerfile`:
 | Image | Holds |
 |---|---|
 | `twodue/backend` | the four services and Hive Router; each container runs one of them |
-| `twodue/web` | Caddy, the only container with published ports. It sends `/graphql` and `/ws` to the router and serves `/srv` for every other path |
+| `twodue/web` | the built web app and Caddy, the only container with published ports. It sends `/graphql` and `/ws` to the router and serves the web app for every other path |
 
 PostgreSQL and NATS use their official images at the versions the end-to-end suite runs against. The backend containers have a read-only disk.
 
@@ -73,7 +75,7 @@ PostgreSQL and NATS use their official images at the versions the end-to-end sui
 
 **What to keep.** `~/twodue/.env`, `~/twodue/secrets/` and the `twodue_postgres` volume. Losing the key only logs everyone out. Nothing backs up the database yet.
 
-**Adding the web app.** Put it in `web/`, allow it in `.dockerignore`, add a Node stage that builds it, and copy its output to `/srv` in the `web` stage. Unknown paths already fall back to `index.html`. The backend stages do not copy `web/`, so a frontend change does not rerun the backend build.
+The web app is type-checked while its image builds, but no end-to-end suite covers it yet. The backend stages do not copy `web/`, so a frontend change does not rerun the backend build.
 
 The `MALLOC_*` settings make glibc return memory after password hashing and large imports; without them identity keeps several hundred MB.
 
