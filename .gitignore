@@ -6,3 +6,9 @@ node_modules/
 /.local
 /web/dist
 /secrets
+/mobile/Configuration/Local.xcconfig
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+/mobile/results

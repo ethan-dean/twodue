@@ -14,21 +14,20 @@ pub fn syntax_pure(path: &str) -> Option<Syntax> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let extension = name.rsplit('.').next().unwrap_or_default();
     match (name, extension) {
-        ("Cargo.lock" | "package-lock.json", _) | (_, "json" | "sha256" | "png") => {
-            Some(Syntax::None)
-        }
+        ("Cargo.lock" | "package-lock.json", _)
+        | (_, "json" | "sha256" | "png" | "pbxproj" | "swift-format") => Some(Syntax::None),
         (
             ".gitignore" | ".dockerignore" | ".prettierignore" | ".env.example" | "Dockerfile"
             | "Caddyfile",
             _,
         )
         | (_, "toml" | "yaml" | "sh") => Some(Syntax::Hashes),
-        (_, "rs" | "proto") => Some(Syntax::Slashes),
+        (_, "rs" | "proto" | "swift" | "xcconfig") => Some(Syntax::Slashes),
         (_, "js" | "mjs" | "ts" | "tsx") => Some(Syntax::Script),
         (_, "css") => Some(Syntax::Style),
         (_, "sql") => Some(Syntax::Dashes),
         (_, "graphql") => Some(Syntax::Graphql),
-        (_, "md" | "html") => Some(Syntax::Markup),
+        (_, "md" | "html" | "plist" | "xcscheme" | "xcworkspacedata") => Some(Syntax::Markup),
         _ => None,
     }
 }

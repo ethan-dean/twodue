@@ -2,8 +2,9 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::comments::{comment_lines_pure, syntax_pure};
+use crate::swift::swift_problems_pure;
 
-const COLUMNS_MAX: usize = 100;
+pub const COLUMNS_MAX: usize = 100;
 
 struct Problem {
     path: String,
@@ -87,13 +88,23 @@ fn file_problems_pure(path: &str, source: &str) -> Vec<Problem> {
     match syntax_pure(path) {
         None => problems.push(problem(1, "the comment check does not know this file type")),
         Some(syntax) => {
-            let lines = comment_lines_pure(source, syntax);
+            let mut lines = comment_lines_pure(source, syntax);
+            if path.ends_with("Package.swift") && source.starts_with("// swift-tools-version:") {
+                lines.retain(|line| *line != 1);
+            }
             problems.extend(lines.into_iter().map(|line| problem(line, "comment")));
         }
     }
     if path.ends_with(".rs") {
         problems.extend(
             rust_problems_pure(source)
+                .into_iter()
+                .map(|(at, text)| problem(at, text)),
+        );
+    }
+    if path.ends_with(".swift") {
+        problems.extend(
+            swift_problems_pure(path, source)
                 .into_iter()
                 .map(|(at, text)| problem(at, text)),
         );
