@@ -32,3 +32,32 @@ Deploy with `./deploy.sh USER@HOST`. First-time setup is in the Deploy section o
 - API contract: [docs/api/conventions.md](docs/api/conventions.md)
 - iPhone app: [docs/mobile.md](docs/mobile.md)
 - Data move: [docs/migration.md](docs/migration.md)
+
+## Temporary: first Mac test run and first deploy
+Delete this section once both are done.
+
+### Mobile tests on the Mac
+Install Xcode 16 or newer with an iPhone simulator, then run from the repo:
+
+```
+brew install rust protobuf postgresql@17 nats-server node
+export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+./dev.sh up
+mobile/test.sh
+./dev.sh down
+```
+
+The simulator needs no Apple account. None of this has been run on macOS yet. Details are in `docs/mobile.md`.
+
+### Deploying
+Docker Compose runs several containers. The web one includes Caddy, so nginx is not needed.
+
+1. Install Docker with Compose, and `openssl`, on the server. Point the DNS for `twodue.ethandean.dev` at it.
+2. Run `./deploy.sh USER@HOST`. The first run creates `~/twodue/.env` and a signing key on the server, then stops.
+3. In that `.env`, set `RESEND_API_KEY`. The sending domain, `ethandean.dev`, must be verified in Resend.
+4. Choose how the site is reached:
+   - Ports 80 and 443 are free: set `SITE_ADDRESS=twodue.ethandean.dev`, `HTTP_BIND=80` and `HTTPS_BIND=443`. Caddy gets the HTTPS certificate itself.
+   - Something else uses them, such as nginx: keep the defaults and have it handle HTTPS and forward the domain to `127.0.0.1:8080`. An nginx block is in `docs/architecture.md`.
+5. Run `./deploy.sh USER@HOST` again. Use the same command for later updates.
+
+If your computer and the server have different processor types, build on the server instead.
