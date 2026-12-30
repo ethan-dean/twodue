@@ -24,7 +24,13 @@ The simulator shares the Mac's network. `./dev.sh up` runs only on Linux, becaus
 ssh -N -L 4100:127.0.0.1:4100 -L 4112:127.0.0.1:4112 USER@HOST
 ```
 
-For a debug build on a real iPhone, forward with `-L 0.0.0.0:4100:127.0.0.1:4100`, set `SERVER_ADDRESS` to the Mac's own address on port 4100, and keep both on the same Wi-Fi.
+If the Linux machine runs no SSH server, turn on Remote Login on the Mac (System Settings, General, Sharing) and run this on the Linux machine instead:
+
+```
+ssh -N -R 4100:127.0.0.1:4100 -R 4112:127.0.0.1:4112 USER@MAC
+```
+
+For a debug build on a real iPhone, forward from the Mac with `-L 0.0.0.0:4100:127.0.0.1:4100`, set `SERVER_ADDRESS` to the Mac's own address on port 4100, and keep both on the same Wi-Fi.
 
 ## UI tests
 ```
