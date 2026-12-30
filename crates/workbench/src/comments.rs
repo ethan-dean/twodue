@@ -22,7 +22,9 @@ pub fn syntax_pure(path: &str) -> Option<Syntax> {
             _,
         )
         | (_, "toml" | "yaml" | "sh") => Some(Syntax::Hashes),
-        (_, "rs" | "proto" | "swift" | "xcconfig") => Some(Syntax::Slashes),
+        ("Local.xcconfig.example", _) | (_, "rs" | "proto" | "swift" | "xcconfig") => {
+            Some(Syntax::Slashes)
+        }
         (_, "js" | "mjs" | "ts" | "tsx") => Some(Syntax::Script),
         (_, "css") => Some(Syntax::Style),
         (_, "sql") => Some(Syntax::Dashes),

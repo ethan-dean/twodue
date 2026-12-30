@@ -38,7 +38,7 @@ struct ListDetailView: View {
         if let items = lists.itemsPure(listId) {
             GeometryReader { geometry in
                 List {
-                    ForEach(items) { item in row(item, items) }
+                    ForEach(items) { item in row(item) }
                         .onMove { source, offset in
                             guard let index = source.first else { return }
                             reorder(items[index], to: offset)
@@ -61,7 +61,7 @@ struct ListDetailView: View {
         }
     }
 
-    private func row(_ item: LaterItem, _ items: [LaterItem]) -> some View {
+    private func row(_ item: LaterItem) -> some View {
         CheckRow(
             text: item.text,
             isChecked: item.isCompleted,
@@ -78,8 +78,8 @@ struct ListDetailView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Delete", systemImage: "trash") { delete(item) }.tint(.red)
         }
-        .accessibilityAction(named: "Move up") { step(item, items, up: true) }
-        .accessibilityAction(named: "Move down") { step(item, items, up: false) }
+        .accessibilityAction(named: "Move up") { step(item, up: true) }
+        .accessibilityAction(named: "Move down") { step(item, up: false) }
     }
 
     @ViewBuilder
@@ -95,21 +95,37 @@ struct ListDetailView: View {
         case .edit(let item):
             TextSheet(
                 title: "Edit Item", actionLabel: "Save", prompt: "Enter item text...",
-                rule: .todoText, text: item.text
+                rule: .todoText, text: item.text,
+                actions: SheetAction.arranging(
+                    up: { step(item, up: true) },
+                    down: { step(item, up: false) },
+                    delete: { delete(item) }
+                )
             ) { text in
                 await lists.setText(listId, item, text)
             }
         case .rename(let list):
             TextSheet(
                 title: "Rename List", actionLabel: "Save", prompt: "List name",
-                rule: .listName, text: list.listName
+                rule: .listName, text: list.listName,
+                actions: [
+                    SheetAction(
+                        label: "Delete List", image: "trash", role: .destructive,
+                        question: "Delete \(list.listName) and everything in it?",
+                        closesSheet: true
+                    ) {
+                        Haptics.delete()
+                        Task { await lists.delete(list) }
+                    }
+                ]
             ) { name in
                 await lists.rename(list, name)
             }
         }
     }
 
-    private func step(_ item: LaterItem, _ items: [LaterItem], up: Bool) {
+    private func step(_ item: LaterItem, up: Bool) {
+        let items = lists.itemsPure(listId) ?? []
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         guard up ? index > 0 : index < items.count - 1 else { return }
         reorder(item, to: up ? index - 1 : index + 2)

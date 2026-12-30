@@ -10,6 +10,7 @@ enum Tab: Hashable {
 struct MainView: View {
     @Environment(Account.self) private var account
     @State private var tab = Tab.now
+    @State private var nowTapCount: Int32 = 0
 
     private var isCovered: Bool {
         account.routines.openRunId != nil || account.routines.isPromptOpen
@@ -33,7 +34,7 @@ struct MainView: View {
 
     private var tabs: some View {
         TabView(selection: Binding(get: { tab }, set: select)) {
-            NowView()
+            NowView(tapCount: nowTapCount)
                 .tabItem { Label("Now", systemImage: "checklist") }
                 .tag(Tab.now)
             LaterView()
@@ -51,7 +52,9 @@ struct MainView: View {
             return
         }
         switch next {
-        case .now: Task { await account.todos.select(account.todos.today) }
+        case .now:
+            nowTapCount += 1
+            Task { await account.todos.select(account.todos.today) }
         case .later: account.lists.openListId = nil
         case .routines: account.routines.openRoutineId = nil
         }

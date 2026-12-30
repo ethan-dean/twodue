@@ -1,0 +1,345 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		7D0E00000000000000000014 /* TwodueKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0E00000000000000000013 /* TwodueKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7D0E0000000000000000001C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7D0E00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7D0E00000000000000000004;
+			remoteInfo = Twodue;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		7D0E00000000000000000006 /* Twodue.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Twodue.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7D0E00000000000000000007 /* TwodueUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TwodueUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7D0E0000000000000000000D /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Shared.xcconfig"; sourceTree = "<group>"; };
+		7D0E0000000000000000000E /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Debug.xcconfig"; sourceTree = "<group>"; };
+		7D0E0000000000000000000F /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Release.xcconfig"; sourceTree = "<group>"; };
+		7D0E00000000000000000010 /* Info-Debug.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-Debug.plist"; sourceTree = "<group>"; };
+		7D0E00000000000000000011 /* Info-Release.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-Release.plist"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		7D0E00000000000000000008 /* Twodue */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Twodue;
+			sourceTree = "<group>";
+		};
+		7D0E00000000000000000009 /* TwodueUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TwodueUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7D0E00000000000000000016 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7D0E00000000000000000014 /* TwodueKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7D0E00000000000000000019 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		7D0E00000000000000000002  = {
+			isa = PBXGroup;
+			children = (
+				7D0E00000000000000000008 /* Twodue */,
+				7D0E00000000000000000009 /* TwodueUITests */,
+				7D0E0000000000000000000A /* Configuration */,
+				7D0E00000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7D0E00000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7D0E00000000000000000006 /* Twodue.app */,
+				7D0E00000000000000000007 /* TwodueUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7D0E0000000000000000000A /* Configuration */ = {
+			isa = PBXGroup;
+			children = (
+				7D0E0000000000000000000D /* Shared.xcconfig */,
+				7D0E0000000000000000000E /* Debug.xcconfig */,
+				7D0E0000000000000000000F /* Release.xcconfig */,
+				7D0E00000000000000000010 /* Info-Debug.plist */,
+				7D0E00000000000000000011 /* Info-Release.plist */,
+			);
+			path = Configuration;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7D0E00000000000000000004 /* Twodue */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7D0E0000000000000000001E /* Build configuration list for PBXNativeTarget "Twodue" */;
+			buildPhases = (
+				7D0E00000000000000000015 /* Sources */,
+				7D0E00000000000000000016 /* Frameworks */,
+				7D0E00000000000000000017 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7D0E00000000000000000008 /* Twodue */,
+			);
+			name = Twodue;
+			packageProductDependencies = (
+				7D0E00000000000000000013 /* TwodueKit */,
+			);
+			productName = Twodue;
+			productReference = 7D0E00000000000000000006 /* Twodue.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7D0E00000000000000000005 /* TwodueUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7D0E0000000000000000001F /* Build configuration list for PBXNativeTarget "TwodueUITests" */;
+			buildPhases = (
+				7D0E00000000000000000018 /* Sources */,
+				7D0E00000000000000000019 /* Frameworks */,
+				7D0E0000000000000000001A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7D0E0000000000000000001B /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7D0E00000000000000000009 /* TwodueUITests */,
+			);
+			name = TwodueUITests;
+			packageProductDependencies = (
+			);
+			productName = TwodueUITests;
+			productReference = 7D0E00000000000000000007 /* TwodueUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7D0E00000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					7D0E00000000000000000004 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					7D0E00000000000000000005 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 7D0E00000000000000000004;
+					};
+				};
+			};
+			buildConfigurationList = 7D0E0000000000000000001D /* Build configuration list for PBXProject "Twodue" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7D0E00000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7D0E00000000000000000012 /* XCLocalSwiftPackageReference "TwodueKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7D0E00000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7D0E00000000000000000004 /* Twodue */,
+				7D0E00000000000000000005 /* TwodueUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7D0E00000000000000000017 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7D0E0000000000000000001A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7D0E00000000000000000015 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7D0E00000000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7D0E0000000000000000001B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7D0E00000000000000000004 /* Twodue */;
+			targetProxy = 7D0E0000000000000000001C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		7D0E00000000000000000020 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7D0E0000000000000000000E /* Debug.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		7D0E00000000000000000021 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7D0E0000000000000000000F /* Release.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		7D0E00000000000000000022 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				INFOPLIST_FILE = "Configuration/Info-Debug.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Twodue;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ethandean.twodue;
+			};
+			name = Debug;
+		};
+		7D0E00000000000000000023 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				INFOPLIST_FILE = "Configuration/Info-Release.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Twodue;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ethandean.twodue;
+			};
+			name = Release;
+		};
+		7D0E00000000000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ethandean.twodue.uitests;
+				TEST_TARGET_NAME = Twodue;
+			};
+			name = Debug;
+		};
+		7D0E00000000000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ethandean.twodue.uitests;
+				TEST_TARGET_NAME = Twodue;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7D0E0000000000000000001D /* Build configuration list for PBXProject "Twodue" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D0E00000000000000000020 /* Debug */,
+				7D0E00000000000000000021 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7D0E0000000000000000001E /* Build configuration list for PBXNativeTarget "Twodue" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D0E00000000000000000022 /* Debug */,
+				7D0E00000000000000000023 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7D0E0000000000000000001F /* Build configuration list for PBXNativeTarget "TwodueUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D0E00000000000000000024 /* Debug */,
+				7D0E00000000000000000025 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		7D0E00000000000000000012 /* XCLocalSwiftPackageReference "TwodueKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = TwodueKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7D0E00000000000000000013 /* TwodueKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TwodueKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 7D0E00000000000000000001 /* Project object */;
+}

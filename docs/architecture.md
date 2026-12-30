@@ -5,6 +5,8 @@ Rust, tokio, Cargo workspace. axum, async-graphql, async-graphql-axum with DataL
 
 Web: React, Vite, TypeScript, react-router, dnd-kit, date-fns, lucide. Requests and events go through two small modules of our own, `web/src/services/api.ts` and `eventService.ts`, not a GraphQL library. The browser suite uses playwright-core with the system's Chromium.
 
+iPhone: Swift and SwiftUI with Apple's frameworks only.
+
 Supporting libraries: argon2, jsonwebtoken, rsa, sha2, rand, chrono, chrono-tz, serde, serde_json, reqwest with rustls, tracing, metrics, async-trait, futures, tokio-tungstenite.
 
 ## Services
@@ -44,6 +46,8 @@ The timezone cache is eventually consistent: a query sent immediately after `upd
 - `router/supergraph.graphql` is composed from `docs/api/*.graphql` by `node router/compose.mjs`. The check command fails if it is stale.
 
 The web app in `web/` is static files served by the front proxy on the same origin as `/graphql` and `/ws`, so it has no address settings. The proxy also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
+
+The iPhone app in `mobile/` uses the same `/graphql` and `/ws`. `TwodueKit` holds its logic and compiles without Apple-only code; `Twodue` holds the screens. A change shows at once, and changes are sent one at a time. A refused change is undone, and a read waits until changes are saved, so it cannot overwrite them. Events are refetch signals here too. The token is in the Keychain; recent todos, lists and routines are saved on the phone for reading offline. It is not part of the Docker deploy. See `mobile.md`.
 
 ## Import and export
 identity calls todos, lists and routines over gRPC, with message size limits raised to fit a 10 MB import. Import spans three databases and is not atomic: a failure can leave part of the data imported, and running it again duplicates that part. Import calls are not retried automatically. See `migration.md`.

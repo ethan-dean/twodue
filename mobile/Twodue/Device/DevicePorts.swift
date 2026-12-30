@@ -13,6 +13,14 @@ struct StoredPreferences: Preferences {
     }
 }
 
+var isUnderTest: Bool {
+    #if DEBUG
+        return ProcessInfo.processInfo.environment["TWODUE_UNDER_TEST"] != nil
+    #else
+        return false
+    #endif
+}
+
 @MainActor
 func openAppModel() -> AppModel {
     let ports = Ports(

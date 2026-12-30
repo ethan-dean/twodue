@@ -74,18 +74,12 @@ struct TodoEditor: View {
             ),
             displayedComponents: .date
         )
-        HStack {
-            Button("Move Up", systemImage: "arrow.up") { step(todo, up: true) }
-            Spacer()
-            Button("Move Down", systemImage: "arrow.down") { step(todo, up: false) }
-            Spacer()
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                dismiss()
-                delete(todo)
-            }
-        }
-        .buttonStyle(.bordered)
-        .font(.subheadline)
+        SheetActions(
+            actions: SheetAction.arranging(
+                up: { step(todo, up: true) },
+                down: { step(todo, up: false) },
+                delete: { delete(todo) }
+            ))
     }
 
     private func step(_ todo: Todo, up: Bool) {

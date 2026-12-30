@@ -1,6 +1,6 @@
 # twodue
 
-Rust rewrite of todue: the backend and the web app.
+Rust rewrite of todue: the backend, the web app and the iPhone app.
 
 ```
 ./dev.sh up      build and start everything on ports 4100 to 4113
@@ -8,6 +8,7 @@ Rust rewrite of todue: the backend and the web app.
 npm run dev --prefix web    the web app on http://localhost:5173, after ./dev.sh up
 ./dev.sh check   formatting, lints and repo rules
 ./verify.sh      the check, the simulations and both end-to-end suites
+mobile/check.sh  compiles the iPhone app's logic and lints its Swift
 
 target/debug/simulation                     stored seeds and 3000 fixed seeds
 target/debug/simulation new COUNT           fresh seeds
@@ -28,4 +29,5 @@ Deploy with `./deploy.sh USER@HOST`. First-time setup is in the Deploy section o
 - Plan: [docs/plan.md](docs/plan.md)
 - Architecture: [docs/architecture.md](docs/architecture.md)
 - API contract: [docs/api/conventions.md](docs/api/conventions.md)
+- iPhone app: [docs/mobile.md](docs/mobile.md)
 - Data move: [docs/migration.md](docs/migration.md)

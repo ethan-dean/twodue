@@ -74,7 +74,7 @@ struct RoutineDetailView: View {
                     .plainRow()
             }
             ForEach(Array(detail.steps.enumerated()), id: \.element.id) { index, step in
-                row(index, step, detail.steps.count)
+                row(index, step)
             }
             .onMove { source, offset in
                 guard let index = source.first else { return }
@@ -133,7 +133,7 @@ struct RoutineDetailView: View {
         .padding(.bottom, 8)
     }
 
-    private func row(_ index: Int, _ step: RoutineStep, _ count: Int) -> some View {
+    private func row(_ index: Int, _ step: RoutineStep) -> some View {
         Button {
             sheet = .editStep(step)
         } label: {
@@ -163,12 +163,8 @@ struct RoutineDetailView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Delete", systemImage: "trash") { delete(step) }.tint(.red)
         }
-        .accessibilityAction(named: "Move up") {
-            if index > 0 { reorder(step, to: index - 1) }
-        }
-        .accessibilityAction(named: "Move down") {
-            if index < count - 1 { reorder(step, to: index + 2) }
-        }
+        .accessibilityAction(named: "Move up") { move(step, up: true) }
+        .accessibilityAction(named: "Move down") { move(step, up: false) }
     }
 
     @ViewBuilder
@@ -179,13 +175,30 @@ struct RoutineDetailView: View {
                 await routines.addStep(routineId, text, notes)
             }
         case .editStep(let step):
-            StepSheet(step: step) { text, notes in
+            StepSheet(
+                step: step,
+                actions: SheetAction.arranging(
+                    up: { move(step, up: true) },
+                    down: { move(step, up: false) },
+                    delete: { delete(step) }
+                )
+            ) { text, notes in
                 await routines.editStep(routineId, step, text, notes)
             }
         case .rename(let routine):
             TextSheet(
                 title: "Rename Routine", actionLabel: "Save", prompt: "Routine name",
-                rule: .routineName, text: routine.name
+                rule: .routineName, text: routine.name,
+                actions: [
+                    SheetAction(
+                        label: "Delete Routine", image: "trash", role: .destructive,
+                        question: "Delete \(routine.name), its steps and its history?",
+                        closesSheet: true
+                    ) {
+                        Haptics.delete()
+                        Task { await routines.delete(routine) }
+                    }
+                ]
             ) { name in
                 await routines.rename(routine, name)
             }
@@ -194,6 +207,13 @@ struct RoutineDetailView: View {
                 await routines.setSchedules(routineId, schedules)
             }
         }
+    }
+
+    private func move(_ step: RoutineStep, up: Bool) {
+        let steps = routines.detailPure(routineId)?.steps ?? []
+        guard let index = steps.firstIndex(where: { $0.id == step.id }) else { return }
+        guard up ? index > 0 : index < steps.count - 1 else { return }
+        reorder(step, to: up ? index - 1 : index + 2)
     }
 
     private func reorder(_ step: RoutineStep, to offset: Int) {
@@ -209,13 +229,18 @@ struct RoutineDetailView: View {
 
 struct StepSheet: View {
     let step: RoutineStep?
+    let actions: [SheetAction]
     let save: (String, String) async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @State private var notes: String
 
-    init(step: RoutineStep?, save: @escaping (String, String) async -> Void) {
+    init(
+        step: RoutineStep?, actions: [SheetAction] = [],
+        save: @escaping (String, String) async -> Void
+    ) {
         self.step = step
+        self.actions = actions
         self.save = save
         _text = State(initialValue: step?.text ?? "")
         _notes = State(initialValue: step?.notes ?? "")
@@ -236,6 +261,7 @@ struct StepSheet: View {
             EntryField(
                 prompt: "Notes (optional)", rule: .notes, text: $notes, isFocusedFirst: false,
                 submit: submit)
+            SheetActions(actions: actions)
         }
     }
 

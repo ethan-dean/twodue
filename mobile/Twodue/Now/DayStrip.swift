@@ -9,6 +9,7 @@ private let scrollSeconds = 0.15
 struct DayStrip: View {
     let today: Day
     let selected: Day
+    let centerCount: Int32
     let select: (Day) -> Void
     let drop: (Day) -> Void
     @State private var contentStart: CGFloat = 0
@@ -35,6 +36,9 @@ struct DayStrip: View {
                 .onAppear { proxy.scrollTo(selected.number, anchor: .center) }
                 .onChange(of: selected) { _, day in
                     withAnimation { proxy.scrollTo(day.number, anchor: .center) }
+                }
+                .onChange(of: centerCount) {
+                    withAnimation { proxy.scrollTo(selected.number, anchor: .center) }
                 }
                 .task(id: scrollDirection) { await scrollAtEdge(proxy) }
         }

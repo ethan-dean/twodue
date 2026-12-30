@@ -28,10 +28,11 @@ struct EmailField: View {
     var body: some View {
         FieldFrame(image: "envelope", problem: problem) {
             TextField("Email", text: $email)
-                .textContentType(.username)
+                .textContentType(isUnderTest ? nil : .username)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .accessibilityIdentifier("Email")
         }
     }
 }
@@ -52,9 +53,10 @@ struct PasswordField: View {
                     SecureField(label, text: $password)
                 }
             }
-            .textContentType(contentType)
+            .textContentType(isUnderTest ? nil : contentType)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .accessibilityIdentifier(label)
             Button(
                 isShown ? "Hide \(label)" : "Show \(label)",
                 systemImage: isShown ? "eye.slash" : "eye"

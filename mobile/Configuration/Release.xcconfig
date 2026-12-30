@@ -1,0 +1,9 @@
+#include "Shared.xcconfig"
+
+SERVER_ADDRESS = https:/$()/twodue.ethandean.dev
+SWIFT_COMPILATION_MODE = wholemodule
+SWIFT_OPTIMIZATION_LEVEL = -O
+VALIDATE_PRODUCT = YES
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+
+#include? "Local.xcconfig"

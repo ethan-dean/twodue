@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+server="${TWODUE_SERVER:-http://127.0.0.1:4100}"
+mailbox="${TWODUE_MAILBOX:-http://127.0.0.1:4112}"
+if ! curl --silent --fail --max-time 5 --output /dev/null \
+  --header "Content-Type: application/json" --data '{"query":"{ __typename }"}' \
+  "$server/graphql"; then
+  echo "no backend answers at $server" >&2
+  exit 1
+fi
+if ! curl --silent --fail --max-time 5 --output /dev/null "$mailbox/emails?to=nobody"; then
+  echo "no mailbox answers at $mailbox" >&2
+  exit 1
+fi
+phone="$(xcrun simctl list devices available \
+  | sed -nE 's/^ +iPhone.*\(([0-9A-F-]{36})\).*/\1/p' | tail -1)"
+if [ -z "$phone" ]; then
+  echo "no iPhone simulator is installed" >&2
+  exit 1
+fi
+only=()
+if [ $# -gt 0 ]; then
+  only=("-only-testing:TwodueUITests/$1")
+fi
+mkdir -p results
+result="results/$(date +%Y%m%d-%H%M%S).xcresult"
+echo "results and screenshots: mobile/$result"
+export TEST_RUNNER_TWODUE_SERVER="$server" TEST_RUNNER_TWODUE_MAILBOX="$mailbox"
+exec xcodebuild test -quiet -project Twodue.xcodeproj -scheme Twodue \
+  -destination "id=$phone" -resultBundlePath "$result" \
+  -test-iterations "${RUNS:-1}" ${only[@]+"${only[@]}"}

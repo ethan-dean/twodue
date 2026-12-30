@@ -17,6 +17,7 @@ struct EntryField: View {
                 .lineLimit(1...5)
                 .submitLabel(.done)
                 .focused($isFocused)
+                .accessibilityIdentifier(prompt)
                 .padding(14)
                 .background(Color.gray.opacity(0.15), in: .rect(cornerRadius: 12))
                 .onChange(of: text) { previous, next in
@@ -71,6 +72,7 @@ struct TextSheet: View {
     let prompt: String
     let rule: TextRule
     @State var text = ""
+    var actions: [SheetAction] = []
     let save: (String) async -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -82,6 +84,7 @@ struct TextSheet: View {
             submit: submit
         ) {
             EntryField(prompt: prompt, rule: rule, text: $text, submit: submit)
+            SheetActions(actions: actions)
         }
     }
 

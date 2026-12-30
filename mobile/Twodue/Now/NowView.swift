@@ -15,6 +15,7 @@ enum TodoSheet: Identifiable {
 }
 
 struct NowView: View {
+    let tapCount: Int32
     @Environment(Account.self) private var account
     @State private var sheet: TodoSheet?
     @State private var deleted: Todo?
@@ -29,6 +30,7 @@ struct NowView: View {
                 DayStrip(
                     today: todos.today,
                     selected: todos.selectedDay,
+                    centerCount: tapCount,
                     select: { day in Task { await todos.select(day) } },
                     drop: moveDragged
                 )

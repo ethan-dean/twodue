@@ -5,11 +5,12 @@ import Foundation
 #endif
 
 private let requestSecondsMax = 10.0
+private let socketSilentSecondsMax = 60.0
 private let socketMessageBytesMax = 1 << 20
 
-private func configuration() -> URLSessionConfiguration {
+private func configurationPure(silentSecondsMax: Double) -> URLSessionConfiguration {
     let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = requestSecondsMax
+    configuration.timeoutIntervalForRequest = silentSecondsMax
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     return configuration
 }
@@ -18,7 +19,7 @@ public struct UrlSessionHttp: HttpTransport {
     private let session: URLSession
 
     public init() {
-        let configuration = configuration()
+        let configuration = configurationPure(silentSecondsMax: requestSecondsMax)
         configuration.timeoutIntervalForResource = requestSecondsMax
         session = URLSession(configuration: configuration)
     }
@@ -36,7 +37,8 @@ public struct UrlSessionHttp: HttpTransport {
 }
 
 public struct UrlSessionSockets: SocketTransport {
-    private let session = URLSession(configuration: configuration())
+    private let session = URLSession(
+        configuration: configurationPure(silentSecondsMax: socketSilentSecondsMax))
 
     public init() {}
 
