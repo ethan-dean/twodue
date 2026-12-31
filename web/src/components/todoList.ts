@@ -6,6 +6,7 @@ import { todoStore } from '../stores/todoStore';
 import { classesPure } from '../utils/classes';
 import type { Day } from '../utils/days';
 import { inlineAdd } from './editing';
+import { daySpinner } from './status';
 import { todoRow } from './todoRow';
 
 interface Target {
@@ -65,6 +66,7 @@ export const todoList = (day: () => Day): HTMLElement => {
     const key = todoStore.moving.read();
     return todos().some(todo => todo.key === key) ? key : null;
   });
+  const isLoading = (): boolean => !todoStore.isLoaded(day());
   const isReordering = (): boolean => moving() !== null;
   const rows = each<Entry>(
     () => entriesPure(todos(), moving()),
@@ -74,17 +76,16 @@ export const todoList = (day: () => Day): HTMLElement => {
         ? reorderTarget(() => item.read() as Target)
         : todoRow(item as State<ShownTodo>)
   );
+  const canAdd = (): boolean => !isLoading() && !isReordering();
   return element(
     'div',
     { class: 'todo-list-container' },
     element(
       'div',
       { class: () => classesPure('todo-list', isReordering() && 'reorder-mode') },
+      show(isLoading, daySpinner),
       rows,
-      show(
-        () => !isReordering(),
-        () => inlineAdd('Add a todo...', text => todoStore.create(text, day()))
-      )
+      show(canAdd, () => inlineAdd('Add a todo...', text => todoStore.create(text, day())))
     )
   );
 };

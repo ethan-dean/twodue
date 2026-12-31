@@ -58,9 +58,9 @@ const slowRecurring: Scenario = {
     await add(column(page, TOMORROW), 'read every day');
     await add(column(page, TODAY), 'write everyday');
     await textsBecome(texts(column(page, TODAY)), ['stretch', 'write everyday']);
-    await item(page, 'stretch').locator('.recurring-indicator').waitFor();
+    await item(page, 'stretch').getByTitle('Recurring').waitFor();
     await page.locator('.todo-item.virtual', { hasText: 'read' }).waitFor();
-    assert.equal(await item(page, 'write').locator('.recurring-indicator').count(), 0);
+    assert.equal(await item(page, 'write').getByTitle('Recurring').count(), 0);
     await marked(item(page, 'read'));
     await gate.open();
     await textsBecome(texts(column(page, 2)), ['read']);
@@ -179,6 +179,8 @@ const itemsAndSteps: Scenario = {
   },
 };
 
+const dayLoading = (scope: Page | Locator): Locator => scope.locator('.day-loading');
+
 const preloadedDays: Scenario = {
   name: 'preloaded days show at once and stay current',
   run: async world => {
@@ -194,12 +196,39 @@ const preloadedDays: Scenario = {
     const gate = await Gate.on(page, ['todos']);
     await page.getByTitle('Next 3 Days').click();
     await textsBecome(texts(column(page, TODAY)), ['milk']);
-    await textsBecome(page.getByText('Loading todos...'), []);
-    await page.getByTitle('Next 3 Days').click();
-    await page.getByText('Loading todos...').waitFor();
+    assert.equal(await dayLoading(page).count(), 0);
+    for (const days of [1, 7, 5, 3]) {
+      await page.locator('.btn-header-view', { hasText: String(days) }).click();
+      await page.locator(`.btn-header-view.active`, { hasText: String(days) }).waitFor();
+      assert.equal(await dayLoading(page).count(), 0);
+    }
     await gate.open();
-    await page.getByTitle('Previous 3 Days').click();
+    await world.saved(page);
     await textsBecome(texts(page), ['milk']);
+  },
+};
+
+const loadingDays: Scenario = {
+  name: 'days still loading do not hide the loaded ones',
+  run: async world => {
+    const account = await world.account();
+    const page = await world.signedIn(account, '/app');
+    await add(column(page, TODAY), 'milk');
+    await world.saved(page);
+    const gate = await Gate.on(page, ['todos']);
+    for (let day = 0; day < 6; day += 1) await page.getByTitle('Next Day').click();
+    for (let day = 0; day < 5; day += 1) await page.getByTitle('Previous Day').click();
+    await textsBecome(texts(column(page, 0)), ['milk']);
+    await page.getByTitle('Next 3 Days').click();
+    await page.getByTitle('Next 3 Days').click();
+    await page.getByTitle('Previous Day').click();
+    await textsBecome(dayLoading(column(page, 2)), ['']);
+    assert.equal(await dayLoading(page).count(), 1);
+    assert.equal(await page.locator('.day-column').count(), 3);
+    assert.equal(await page.getByPlaceholder('Add a todo...').count(), 2);
+    await gate.open();
+    await textsBecome(dayLoading(page), []);
+    assert.equal(await page.getByPlaceholder('Add a todo...').count(), 3);
   },
 };
 
@@ -268,7 +297,7 @@ const signedOut: Scenario = {
     await page.fill('#password', second.password);
     const gate = await Gate.on(page, ['todos', 'laterLists', 'routines']);
     await page.getByRole('button', { name: 'Sign In' }).click();
-    await page.getByText('Loading todos...').waitFor();
+    await dayLoading(page).first().waitFor();
     for (const tab of ['Later', 'Routines']) {
       await page.getByRole('button', { name: tab }).click();
       await page.locator('.sidebar-loading').waitFor();
@@ -358,6 +387,7 @@ export const instantScenarios = [
   staleRead,
   itemsAndSteps,
   preloadedDays,
+  loadingDays,
   failedPreload,
   preloadedList,
   signedOut,

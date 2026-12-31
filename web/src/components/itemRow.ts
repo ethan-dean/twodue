@@ -10,6 +10,7 @@ interface ItemRow {
   text: () => string;
   isCompleted: () => boolean;
   isRecurring?: () => boolean;
+  isRolledOver?: () => boolean;
   class?: () => string;
   onToggle: () => void;
   onSave: (text: string) => void;
@@ -19,7 +20,10 @@ interface ItemRow {
 }
 
 const recurringIndicator = (): HTMLElement =>
-  element('span', { class: 'recurring-indicator' }, icon('repeat', 14));
+  element('span', { class: 'todo-indicator', title: 'Recurring' }, icon('repeat', 14));
+
+const rolledOverIndicator = (): HTMLElement =>
+  element('span', { class: 'todo-indicator', title: 'Rolled over' }, icon('history', 14));
 
 const checkbox = ({ isCompleted, onToggle }: ItemRow): HTMLElement => {
   const input = element('input', {
@@ -41,7 +45,7 @@ const checkbox = ({ isCompleted, onToggle }: ItemRow): HTMLElement => {
 };
 
 export const itemRow = (row: ItemRow): HTMLElement => {
-  const { text, isCompleted, isRecurring } = row;
+  const { text, isCompleted, isRecurring, isRolledOver } = row;
   const edit = new InlineEdit(text, row.onSave);
   const begin = (): void => edit.begin();
   const isEditing = (): boolean => edit.isEditing.read();
@@ -51,7 +55,8 @@ export const itemRow = (row: ItemRow): HTMLElement => {
       'div',
       { class: 'todo-text', on: { dblclick: () => !isCompleted() && begin() } },
       text,
-      isRecurring && show(isRecurring, recurringIndicator)
+      isRecurring && show(isRecurring, recurringIndicator),
+      isRolledOver && show(isRolledOver, rolledOverIndicator)
     );
 
   const editButton = show(
@@ -88,18 +93,28 @@ interface Previewed {
   text: string;
   isCompleted: boolean;
   recurringTodoId?: number | null;
+  isRolledOver?: boolean;
 }
 
 export const dragPreview = (item: Previewed): HTMLElement =>
   element(
     'div',
-    { class: 'todo-item drag-preview', style: { cursor: 'grabbing' } },
+    {
+      class: classesPure('todo-item drag-preview', item.isCompleted && 'completed'),
+      style: { cursor: 'grabbing' },
+    },
     element(
       'div',
       { class: 'todo-checkbox' },
       element('input', { type: 'checkbox', checked: item.isCompleted, readonly: true })
     ),
-    element('div', { class: 'todo-text' }, item.text, item.recurringTodoId && recurringIndicator()),
+    element(
+      'div',
+      { class: 'todo-text' },
+      item.text,
+      item.recurringTodoId && recurringIndicator(),
+      item.isRolledOver && rolledOverIndicator()
+    ),
     element('div', { class: 'todo-actions' })
   );
 

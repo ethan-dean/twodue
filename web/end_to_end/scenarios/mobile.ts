@@ -33,6 +33,29 @@ const phone: Scenario = {
   },
 };
 
+const steady: Scenario = {
+  name: 'mobile press and hold never starts dragging',
+  run: async world => {
+    const page = await world.signedIn(await world.account(), '/app', PHONE);
+    for (const text of ['one', 'two']) await add(page, text);
+    const box = await item(page, 'one').boundingBox();
+    assert.ok(box, 'the row is visible');
+    const start = { x: box.x + 80, y: box.y + box.height / 2 };
+    const session = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: (typeof start)[]) =>
+      session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    await touch('touchStart', [start]);
+    await touch('touchMove', [{ x: start.x, y: start.y + 12 }]);
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.drag-preview').count(), 0);
+    await page.locator('.todo-in-move-mode').waitFor();
+    assert.equal(await page.locator('.drag-preview').count(), 0);
+    await touch('touchEnd', []);
+    await page.locator('.reorder-target:not(.hidden)').last().click();
+    await textsBecome(texts(page), ['two', 'one']);
+  },
+};
+
 const isCentred = (page: Page): Promise<boolean> =>
   page.locator('.carousel-scroll-container').evaluate(container => {
     const selected = container.querySelector('.date-item.selected')!.getBoundingClientRect();
@@ -79,4 +102,4 @@ const sidebar: Scenario = {
   },
 };
 
-export const mobileScenarios = [phone, strip, sidebar];
+export const mobileScenarios = [phone, steady, strip, sidebar];

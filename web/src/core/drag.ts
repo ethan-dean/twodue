@@ -322,7 +322,8 @@ export const draggable = (container: HTMLElement, options: DragOptions) => {
     returning?.finish();
   });
   return (event: PointerEvent): void => {
-    if (!event.isPrimary || event.button !== 0 || !options.isEnabled()) return;
+    const isTouch = event.pointerType === 'touch';
+    if (isTouch || !event.isPrimary || event.button !== 0 || !options.isEnabled()) return;
     const row = (event.target as Element).closest<HTMLElement>('[data-drag-key]');
     if (!row || !container.contains(row)) return;
     current?.cancel();

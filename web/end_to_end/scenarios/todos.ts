@@ -1,5 +1,6 @@
+import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
-import { drag, emptied, textsBecome, type Scenario } from '../harness.ts';
+import { drag, edit, emptied, textsBecome, type Scenario } from '../harness.ts';
 
 export const TODAY = 1;
 export const TOMORROW = 2;
@@ -130,4 +131,69 @@ const navigation: Scenario = {
   },
 };
 
-export const todoScenarios = [editing, reordering, emptyArea, picker, navigation];
+const layout: Scenario = {
+  name: 'todos days wrap onto centred rows',
+  run: async world => {
+    const page = await world.signedIn(await world.account(), '/app');
+    const word = 'unbroken'.repeat(12);
+    await add(column(page, TODAY), word);
+    for (const [days, rows] of [
+      [3, [3]],
+      [5, [3, 2]],
+      [7, [3, 3, 1]],
+    ] as [number, number[]][]) {
+      await page.locator('.btn-header-view', { hasText: String(days) }).click();
+      await column(page, days - 1).waitFor();
+      const boxes = await page.locator('.day-column').evaluateAll(columns =>
+        columns.map(element => {
+          const { left, right, top } = element.getBoundingClientRect();
+          return { left, right, top };
+        })
+      );
+      const tops = [...new Set(boxes.map(box => box.top))];
+      const grouped = tops.map(top => boxes.filter(box => box.top === top));
+      assert.deepEqual(
+        grouped.map(row => row.length),
+        rows
+      );
+      for (const row of grouped) {
+        const middle = (row[0].left + row[row.length - 1].right) / 2;
+        assert.ok(Math.abs(middle - 650) < 10, 'the row is in the middle');
+      }
+      const isWide = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      assert.ok(!isWide, 'nothing goes off the screen');
+    }
+  },
+};
+
+const looks: Scenario = {
+  name: 'todos of every kind share one colour',
+  run: async world => {
+    const account = await world.account();
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const assignedDate = yesterday.toLocaleDateString('en-CA');
+    await edit(account.token, 'createTodo', { text: 'late', assignedDate });
+    const page = await world.signedIn(account, '/app');
+    await add(column(page, TODAY), 'plain');
+    await add(column(page, TODAY), 'daily every day');
+    await item(column(page, TODAY), 'late').getByTitle('Rolled over').waitFor();
+    await page.locator('.todo-item.virtual').getByTitle('Recurring').waitFor();
+    assert.equal(await page.getByTitle('Rolled over').count(), 1);
+    const colours = await page
+      .locator('.todo-item:not(.inline-add-todo)')
+      .evaluateAll(rows =>
+        rows.map(row => [getComputedStyle(row).backgroundColor, getComputedStyle(row).borderColor])
+      );
+    assert.equal(colours.length, 4);
+    assert.equal(new Set(colours.map(String)).size, 1);
+    const colourOf = (title: string): Promise<string> =>
+      page.getByTitle(title, { exact: true }).evaluate(button => getComputedStyle(button).color);
+    await page.waitForTimeout(300);
+    assert.equal(await colourOf('Pick a date'), await colourOf('Next Day'));
+  },
+};
+
+export const todoScenarios = [editing, reordering, emptyArea, picker, navigation, layout, looks];

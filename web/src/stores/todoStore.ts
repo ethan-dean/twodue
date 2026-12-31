@@ -32,6 +32,7 @@ import {
 export const VIEW_MODES: readonly ViewMode[] = [1, 3, 5, 7];
 
 const VIEW_MODE_KEY = 'todue_view_mode';
+const DAYS_LOADED: ViewMode = 7;
 const STEPS_PRELOADED = 1;
 const STEPS_KEPT = 2;
 const NONE: ShownTodo[] = [];
@@ -45,7 +46,7 @@ const viewModePure = (saved: string | null, isMobile: boolean): ViewMode =>
   VIEW_MODES.find(mode => String(mode) === saved) ?? (isMobile ? 1 : 3);
 
 const aroundPure = (selected: Day, mode: ViewMode, steps: number): Range => {
-  const days = viewDaysPure(selected, mode);
+  const days = viewDaysPure(selected, DAYS_LOADED);
   return {
     first: addDaysPure(days[0], -mode * steps),
     last: addDaysPure(days[days.length - 1], mode * steps),
@@ -135,9 +136,8 @@ class TodoStore extends Store<Todos> {
     return findTodoPure(this.shown.read(), key);
   }
 
-  isWaiting(): boolean {
-    const todos = this.shown.read();
-    return this.visibleDays().some(day => !todos.has(day));
+  isLoaded(day: Day): boolean {
+    return this.shown.read().has(day);
   }
 
   select(day: Day): void {
@@ -150,7 +150,7 @@ class TodoStore extends Store<Todos> {
     if (mode === this.viewMode.read()) return;
     this.viewMode.write(mode);
     localStorage.setItem(VIEW_MODE_KEY, String(mode));
-    void this.readView();
+    void this.preloadNearby();
   }
 
   create(text: string, day: Day): Promise<void> {
@@ -292,9 +292,13 @@ class TodoStore extends Store<Todos> {
   }
 
   private async readView(): Promise<void> {
-    const days = this.visibleDays();
+    const days = viewDaysPure(this.selectedDay.read(), DAYS_LOADED);
     const reading = this.reading('view', days[0], days[days.length - 1]);
     await this.load(() => this.read(reading, todos => emptiedPure(todos, days)));
+    await this.preloadNearby();
+  }
+
+  private async preloadNearby(): Promise<void> {
     const { first, last } = this.around(STEPS_PRELOADED);
     const todos = this.shown.read();
     if (rangePure(first, last).every(day => todos.has(day))) return;

@@ -28,11 +28,6 @@
   --color-warning-hover: #f57c00;
   --color-warning-bg: #fff3e0;
 
-  --color-rollover-bg: #fffaf0;
-  --color-rollover-border: #fff3e0;
-
-  --color-virtual-bg: #f3f4f6;
-
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.1);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 2px 10px rgba(0, 0, 0, 0.1);
@@ -69,11 +64,6 @@
   --color-warning: #ffa726;
   --color-warning-hover: #ffb74d;
   --color-warning-bg: #3d2f1f;
-
-  --color-rollover-bg: #332f2a;
-  --color-rollover-border: #45403a;
-
-  --color-virtual-bg: #252525;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.3);
@@ -587,14 +577,18 @@ body {
 .btn-header-calendar {
   background: transparent;
   border: none;
+  color: rgba(255, 255, 255, 0.8);
   cursor: pointer;
   font-size: 1.2rem;
   padding: 0.25rem;
   border-radius: 4px;
-  transition: transform 0.2s;
+  transition:
+    color 0.2s,
+    transform 0.2s;
 }
 
 .btn-header-calendar:hover {
+  color: white;
   transform: scale(1.1);
 }
 
@@ -769,24 +763,34 @@ body {
 }
 
 .multi-day-view {
-  display: grid;
-  gap: 1.5rem;
+  --column-gap: 1.5rem;
+  --column-width-min: 320px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--column-gap);
 }
 
 .multi-day-view[data-columns='3'] {
-  grid-template-columns: repeat(3, minmax(0, 400px));
-  justify-content: center;
+  --columns: 3;
+  --column-width-max: 400px;
 }
 
 .multi-day-view[data-columns='5'] {
-  grid-template-columns: repeat(5, 1fr);
+  --columns: 5;
 }
 
 .multi-day-view[data-columns='7'] {
-  grid-template-columns: repeat(7, 1fr);
+  --columns: 7;
 }
 
 .day-column {
+  flex: none;
+  width: clamp(
+    var(--column-width-min),
+    (100% - (var(--columns) - 1) * var(--column-gap)) / var(--columns),
+    var(--column-width-max, 100%)
+  );
   border: 1px solid var(--border-light);
   border-radius: 8px;
   padding: 1rem;
@@ -843,15 +847,6 @@ body {
   opacity: 0.6;
 }
 
-.todo-item.rolled-over {
-  background: var(--color-rollover-bg);
-  border-color: var(--color-rollover-border);
-}
-
-.todo-item.virtual {
-  background: var(--color-virtual-bg);
-}
-
 .todo-checkbox input {
   -webkit-appearance: none;
   appearance: none;
@@ -881,6 +876,8 @@ body {
   cursor: text;
   padding: 0.25rem;
   color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .todo-item.completed .todo-text {
@@ -897,7 +894,7 @@ body {
   color: var(--text-primary);
 }
 
-.recurring-indicator {
+.todo-indicator {
   margin-left: 0.5rem;
   font-size: 0.9rem;
 }
@@ -967,6 +964,22 @@ body {
   padding: 3rem;
 }
 
+.day-loading {
+  width: 24px;
+  height: 24px;
+  margin: 1rem auto;
+  border: 3px solid var(--border-light);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: day-loading 0.8s linear infinite;
+}
+
+@keyframes day-loading {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 .loading-spinner {
   font-size: 1.2rem;
   color: var(--text-secondary);
@@ -983,10 +996,6 @@ body {
 @media (max-width: 768px) {
   .app-main {
     padding: 1rem;
-  }
-
-  .multi-day-view {
-    grid-template-columns: 1fr;
   }
 
   .header-content {

@@ -1,7 +1,7 @@
 import { dateCarousel } from '../components/dateCarousel';
 import { dateNavigator } from '../components/dateNavigator';
 import { appHeader } from '../components/header';
-import { errorBanner, loading } from '../components/status';
+import { errorBanner } from '../components/status';
 import { todoDays } from '../components/todoDays';
 import { element } from '../core/element';
 import { show } from '../core/regions';
@@ -27,11 +27,7 @@ export const todosPage = (): HTMLElement => {
       { class: 'app-main' },
       show(isMobile, dateCarousel),
       errorBanner(() => todoStore.error.read()),
-      show(
-        () => todoStore.isWaiting(),
-        () => loading('Loading todos...'),
-        todoDays
-      )
+      todoDays()
     )
   );
 };

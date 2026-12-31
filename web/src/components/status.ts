@@ -8,6 +8,9 @@ export const loading = (text = 'Loading...'): HTMLElement =>
     element('div', { class: 'loading-spinner' }, text)
   );
 
+export const daySpinner = (): HTMLElement =>
+  element('div', { class: 'day-loading', role: 'status', 'aria-label': 'Loading todos' });
+
 export const alertOf = (className: string, error: () => string | null): Node =>
   region(error, text => text && element('div', { class: className, role: 'alert' }, text));
 
