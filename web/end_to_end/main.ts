@@ -4,11 +4,14 @@ import path from 'node:path';
 import { chromium, type Browser } from 'playwright-core';
 import { WEB_URL, World, type Scenario } from './harness.ts';
 import { accountScenarios } from './scenarios/account.ts';
+import { draggingScenarios } from './scenarios/dragging.ts';
 import { listScenarios } from './scenarios/lists.ts';
 import { mobileScenarios } from './scenarios/mobile.ts';
+import { navigationScenarios } from './scenarios/navigation.ts';
 import { recurringScenarios } from './scenarios/recurring.ts';
 import { routineScenarios } from './scenarios/routines.ts';
 import { todoScenarios } from './scenarios/todos.ts';
+import { typingScenarios } from './scenarios/typing.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const SCREENSHOTS = path.join(ROOT, '.local/web_failures');
@@ -26,6 +29,9 @@ const scenarios: Scenario[] = [
   ...listScenarios,
   ...routineScenarios,
   ...mobileScenarios,
+  ...typingScenarios,
+  ...navigationScenarios,
+  ...draggingScenarios,
 ];
 
 const findBrowser = (): string => {

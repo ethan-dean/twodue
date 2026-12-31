@@ -1,9 +1,11 @@
+import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { textsBecome, type Scenario } from '../harness.ts';
 import { add, item, texts } from './todos.ts';
 
 const PHONE = { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true };
 const LONG_PRESS_MS = 700;
+const STRIP_SETTLED_MS = 700;
 
 const longPress = async (page: Page, target: Locator): Promise<void> => {
   await target.dispatchEvent('touchstart');
@@ -31,6 +33,39 @@ const phone: Scenario = {
   },
 };
 
+const isCentred = (page: Page): Promise<boolean> =>
+  page.locator('.carousel-scroll-container').evaluate(container => {
+    const selected = container.querySelector('.date-item.selected')!.getBoundingClientRect();
+    const strip = container.getBoundingClientRect();
+    const middle = strip.left + strip.width / 2;
+    return Math.abs(selected.left + selected.width / 2 - middle) < 3;
+  });
+
+const strip: Scenario = {
+  name: 'mobile date strip and leaving move mode',
+  run: async world => {
+    const page = await world.signedIn(await world.account(), '/app', PHONE);
+    await add(page, 'one');
+    await longPress(page, item(page, 'one'));
+    assert.equal(await page.locator('.date-item.move-mode').count(), 61);
+    assert.equal(await page.getByPlaceholder('Add a todo...').count(), 0);
+    await item(page, 'one').dispatchEvent('click');
+    await item(page, 'one').dispatchEvent('click');
+    await page.locator('.todo-in-move-mode').waitFor({ state: 'detached' });
+    await page.getByPlaceholder('Add a todo...').waitFor();
+    for (let step = 0; step < 3; step += 1) {
+      const number = await page.locator('.date-item.selected + .date-item').innerText();
+      await page.locator('.date-item.selected + .date-item').click();
+      await page.locator('.date-item.selected', { hasText: number.split('\n')[0] }).waitFor();
+      await page.waitForTimeout(STRIP_SETTLED_MS);
+      assert.ok(await isCentred(page), 'the selected date is in the middle');
+    }
+    await textsBecome(texts(page), []);
+    await page.getByRole('button', { name: 'Today' }).click();
+    await textsBecome(texts(page), ['one']);
+  },
+};
+
 const sidebar: Scenario = {
   name: 'mobile sidebar opens lists',
   run: async world => {
@@ -44,4 +79,4 @@ const sidebar: Scenario = {
   },
 };
 
-export const mobileScenarios = [phone, sidebar];
+export const mobileScenarios = [phone, strip, sidebar];

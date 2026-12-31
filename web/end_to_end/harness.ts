@@ -200,6 +200,7 @@ export const drag = async (page: Page, from: Locator, to: Locator): Promise<void
   await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 12 });
   await delay(150);
   await page.mouse.up();
+  await page.locator('.drag-preview').waitFor({ state: 'detached' });
 };
 
 export const emptied = async (input: Locator): Promise<void> => {
