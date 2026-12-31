@@ -92,13 +92,13 @@ Done against the React app, before replacing anything.
 - [x] Style rules that nothing uses are removed.
 
 ## 6. Finish part A
-- [ ] React and the other libraries are gone from `web/`, including their lint and build plugins. The app has no runtime dependencies.
-- [ ] Class names, titles and placeholders are unchanged, and the scenarios from section 1 pass without being loosened.
-- [ ] New scenarios cover instant adds while the server is slow, editing a todo before its id arrives, an add that fails, and preloaded days.
-- [ ] Every page and dialog is compared with its reference picture, and any difference is fixed.
-- [ ] Moving between pages many times leaves no listeners, timers or detached elements behind.
-- [ ] The check command and both suites pass, and the images build.
-- [ ] `docs/architecture.md` describes the new web app and its stack.
+- [x] React and the other libraries are gone from `web/`, including their lint and build plugins. The app has no runtime dependencies.
+- [x] Class names, titles and placeholders are unchanged, and the scenarios from section 1 pass without being loosened.
+- [x] New scenarios cover instant adds while the server is slow, editing a todo before its id arrives, an add that fails, and preloaded days.
+- [x] Every page and dialog is compared with its reference picture, and any difference is fixed.
+- [x] Moving between pages many times leaves no listeners, timers or detached elements behind.
+- [x] The check command and both suites pass, and the images build.
+- [x] `docs/architecture.md` describes the new web app and its stack.
 
 # Part B: versions
 

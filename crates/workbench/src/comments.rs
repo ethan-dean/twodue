@@ -15,7 +15,7 @@ pub fn syntax_pure(path: &str) -> Option<Syntax> {
     let extension = name.rsplit('.').next().unwrap_or_default();
     match (name, extension) {
         ("Cargo.lock" | "package-lock.json", _)
-        | (_, "json" | "sha256" | "png" | "pbxproj" | "swift-format") => Some(Syntax::None),
+        | (_, "json" | "sha256" | "png" | "txt" | "pbxproj" | "swift-format") => Some(Syntax::None),
         (
             ".gitignore" | ".dockerignore" | ".prettierignore" | ".env.example" | "Dockerfile"
             | "Caddyfile",
@@ -25,7 +25,7 @@ pub fn syntax_pure(path: &str) -> Option<Syntax> {
         ("Local.xcconfig.example", _) | (_, "rs" | "proto" | "swift" | "xcconfig") => {
             Some(Syntax::Slashes)
         }
-        (_, "js" | "mjs" | "ts" | "tsx") => Some(Syntax::Script),
+        (_, "js" | "mjs" | "ts") => Some(Syntax::Script),
         (_, "css") => Some(Syntax::Style),
         (_, "sql") => Some(Syntax::Dashes),
         (_, "graphql") => Some(Syntax::Graphql),

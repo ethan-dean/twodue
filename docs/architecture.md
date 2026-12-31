@@ -3,7 +3,7 @@
 ## Stack
 Rust, tokio, Cargo workspace. axum, async-graphql, async-graphql-axum with DataLoader. Hive Router. tonic, tonic-build, prost. PostgreSQL through sqlx. NATS and JetStream through async-nats. arc-swap. Email through Resend.
 
-Web: React, Vite, TypeScript, react-router, dnd-kit, date-fns, lucide. Requests and events go through two small modules of our own, `web/src/services/api.ts` and `eventService.ts`, not a GraphQL library. The browser suite uses playwright-core with the system's Chromium.
+Web: plain TypeScript with no runtime dependencies, built by Vite. Requests and events go through two small modules of our own, `web/src/services/api.ts` and `eventService.ts`, not a GraphQL library. The browser suite uses playwright-core with the system's Chromium.
 
 iPhone: Swift and SwiftUI with Apple's frameworks only.
 
@@ -49,6 +49,12 @@ The timezone cache is eventually consistent: a query sent immediately after `upd
 - `router/supergraph.graphql` is composed from `docs/api/*.graphql` by `node router/compose.mjs`. The check command fails if it is stale.
 
 The web app in `web/` is static files served by the front proxy on the same origin as `/graphql` and `/ws`, so it has no address settings. The proxy also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
+
+- `src/core/` is the small base everything else uses: `State` and `watch` redraw only what reads a changed value, at most once per frame; `Scope` ends listeners, timers and watchers when a part of the page goes; `each` keeps a list on screen in step by key without touching the focused row; `drag` moves rows by position only. User text is set as text, and the lint rules refuse HTML insertion.
+- `src/stores/` holds one store per area. A `Ledger` keeps what the server confirmed plus the changes still being sent, one at a time and in order. The screen shows both, a failed change is taken out without disturbing the others, and a read that started before a change is asked again.
+- New rows have a temporary key that later changes wait on, and keep it when the real id arrives.
+- Days one view step either side are read ahead, days further than two steps are dropped, and pointing at a list or routine reads it.
+- Icons in `src/icons/` are lucide's shapes, under the licence in `public/lucide-license.txt`.
 
 The iPhone app in `mobile/` uses the same `/graphql` and `/ws`. `TwodueKit` holds its logic and compiles without Apple-only code; `Twodue` holds the screens. A change shows at once, and changes are sent one at a time. A refused change is undone, and a read waits until changes are saved, so it cannot overwrite them. Events are refetch signals here too. The token is in the Keychain; recent todos, lists and routines are saved on the phone for reading offline. It is not part of the Docker deploy. See `mobile.md`.
 
