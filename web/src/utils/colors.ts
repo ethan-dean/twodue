@@ -1,9 +1,12 @@
 type Channels = [number, number, number];
 
+const LUMINANCE_OF_LIGHTEST_TENTH = 0.6613;
+
 export interface AccentColors {
   primary: string;
   hover: string;
   light: string;
+  isLight: boolean;
 }
 
 const channelsPure = (hex: string): Channels => [
@@ -23,11 +26,22 @@ const brightenedPure = (hex: string, amount: number): string => {
   return `#${channels.join('')}`;
 };
 
+const linearPure = (channel: number): number => {
+  const share = channel / 255;
+  return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+};
+
+const luminancePure = (hex: string): number => {
+  const [red, green, blue] = channelsPure(hex).map(linearPure);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+};
+
 export const accentColorsPure = (hex: string, isDark: boolean): AccentColors => {
   const primary = isDark ? brightenedPure(hex, 38) : hex;
   return {
     primary,
     hover: brightenedPure(hex, isDark ? 55 : -25),
     light: `rgba(${channelsPure(primary).join(', ')}, 0.1)`,
+    isLight: luminancePure(primary) >= LUMINANCE_OF_LIGHTEST_TENTH,
   };
 };

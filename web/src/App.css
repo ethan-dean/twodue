@@ -17,6 +17,9 @@
   --color-primary-hover: #45a049;
   --color-primary-light: rgba(76, 175, 80, 0.1);
 
+  --header-rgb: 255, 255, 255;
+  --header-active: var(--color-primary);
+
   --color-secondary: rgba(255, 255, 255, 0.2);
   --color-secondary-hover: rgba(255, 255, 255, 0.3);
 
@@ -232,7 +235,7 @@ body {
 
 .app-header {
   background: var(--color-primary);
-  color: white;
+  color: rgb(var(--header-rgb));
   padding: 1rem 2rem;
   box-shadow: var(--shadow-sm);
 }
@@ -475,7 +478,6 @@ body {
 .btn-icon {
   background: transparent;
   border: none;
-  color: white;
   font-size: 1.5rem;
   cursor: pointer;
   padding: 0.25rem 0.5rem;
@@ -486,14 +488,18 @@ body {
   justify-content: center;
 }
 
-.btn-icon:hover {
-  background: rgba(255, 255, 255, 0.1);
+.app-header .btn-icon {
+  color: rgb(var(--header-rgb));
+}
+
+.app-header .btn-icon:hover {
+  background: rgba(var(--header-rgb), 0.1);
 }
 
 .btn-account {
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: white;
+  background: rgba(var(--header-rgb), 0.15);
+  border: 1px solid rgba(var(--header-rgb), 0.2);
+  color: rgb(var(--header-rgb));
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -507,7 +513,7 @@ body {
 }
 
 .btn-account:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(var(--header-rgb), 0.3);
 }
 
 .btn-account svg {
@@ -541,7 +547,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: white;
+  color: rgb(var(--header-rgb));
 }
 
 .nav-group {
@@ -559,7 +565,7 @@ body {
 .btn-header-nav {
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(var(--header-rgb), 0.8);
   cursor: pointer;
   font-size: 1rem;
   padding: 0.25rem 0.5rem;
@@ -570,14 +576,14 @@ body {
 }
 
 .btn-header-nav:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.1);
+  color: rgb(var(--header-rgb));
+  background: rgba(var(--header-rgb), 0.1);
 }
 
 .btn-header-calendar {
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(var(--header-rgb), 0.8);
   cursor: pointer;
   font-size: 1.2rem;
   padding: 0.25rem;
@@ -588,14 +594,15 @@ body {
 }
 
 .btn-header-calendar:hover {
-  color: white;
+  color: rgb(var(--header-rgb));
   transform: scale(1.1);
 }
 
 .btn-header-today {
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  color: white;
+  margin-right: 0.5rem;
+  background: rgba(var(--header-rgb), 0.2);
+  border: 1px solid rgba(var(--header-rgb), 0.4);
+  color: rgb(var(--header-rgb));
   padding: 0.25rem 0.75rem;
   border-radius: 12px;
   font-size: 0.8rem;
@@ -605,7 +612,7 @@ body {
 }
 
 .btn-header-today:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(var(--header-rgb), 0.3);
 }
 
 .header-view-mode {
@@ -620,7 +627,7 @@ body {
 .btn-header-view {
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(var(--header-rgb), 0.7);
   padding: 0.25rem 0.75rem;
   border-radius: 3px;
   cursor: pointer;
@@ -633,13 +640,13 @@ body {
 }
 
 .btn-header-view:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.1);
+  color: rgb(var(--header-rgb));
+  background: rgba(var(--header-rgb), 0.1);
 }
 
 .btn-header-view.active {
   background: white;
-  color: var(--color-primary);
+  color: var(--header-active);
   font-weight: bold;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
@@ -991,6 +998,24 @@ body {
   color: var(--color-error);
   border-radius: 4px;
   margin-bottom: 1rem;
+}
+
+@media (max-width: 900px) {
+  .app-header {
+    padding: 1rem;
+  }
+
+  .header-right {
+    gap: 0.5rem;
+  }
+
+  .header-date-navigator {
+    gap: 0.25rem;
+  }
+
+  .header-view-mode {
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1349,7 +1374,7 @@ body {
 .header-tab {
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(var(--header-rgb), 0.7);
   padding: 0.35rem 0.9rem;
   border-radius: 3px;
   cursor: pointer;
@@ -1362,13 +1387,13 @@ body {
 }
 
 .header-tab:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.1);
+  color: rgb(var(--header-rgb));
+  background: rgba(var(--header-rgb), 0.1);
 }
 
 .header-tab.active {
   background: white;
-  color: var(--color-primary);
+  color: var(--header-active);
   font-weight: bold;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
@@ -1682,7 +1707,7 @@ body {
   display: none;
   background: transparent;
   border: none;
-  color: white;
+  color: rgb(var(--header-rgb));
   cursor: pointer;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
@@ -1690,7 +1715,7 @@ body {
 }
 
 .btn-hamburger:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--header-rgb), 0.1);
 }
 
 .sidebar-backdrop {

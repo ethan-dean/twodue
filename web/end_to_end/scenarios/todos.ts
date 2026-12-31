@@ -105,8 +105,17 @@ const navigation: Scenario = {
   run: async world => {
     const page = await world.signedIn(await world.account(), '/app');
     await add(column(page, TODAY), 'anchor');
+    const controls = page.locator('.btn-header-nav, .btn-header-calendar, .header-view-mode');
+    const places = (): Promise<string[]> =>
+      controls.evaluateAll(found =>
+        found.map(element => JSON.stringify(element.getBoundingClientRect()))
+      );
+    const before = await places();
+    assert.equal(before.length, 6);
     await page.getByTitle('Next Day').click();
     await textsBecome(texts(column(page, 0)), ['anchor']);
+    await page.getByRole('button', { name: 'Today' }).waitFor();
+    assert.deepEqual(await places(), before);
     await page.getByTitle('Next 3 Days').click();
     await textsBecome(texts(page), []);
     await page.getByRole('button', { name: 'Today' }).click();

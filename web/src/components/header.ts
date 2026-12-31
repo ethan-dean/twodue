@@ -14,8 +14,6 @@ const TABS = [
 
 export type TabPath = (typeof TABS)[number]['path'];
 
-const WHITE = '#ffffff';
-
 const tab = (label: string, path: TabPath, isActive: boolean): HTMLElement =>
   element(
     'button',
@@ -43,7 +41,7 @@ const heading = (isSidebarOpen?: State<boolean>): HTMLElement => {
       { class: 'btn-hamburger', title: 'Toggle sidebar', on: { click: toggle } },
       region(
         () => isSidebarOpen.read(),
-        isOpen => icon(isOpen ? 'close' : 'menu', 20, { color: WHITE })
+        isOpen => icon(isOpen ? 'close' : 'menu', 20)
       )
     ),
     title
@@ -77,7 +75,7 @@ export const appHeader = (
           element(
             'button',
             { class: 'btn-account', title: 'Settings', on: { click: () => navigate('/settings') } },
-            icon('user', 20, { color: WHITE })
+            icon('user', 20)
           )
         )
       )

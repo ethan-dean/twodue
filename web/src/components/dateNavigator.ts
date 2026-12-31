@@ -44,7 +44,6 @@ const datePicker = (): HTMLElement => {
       { class: 'btn-header-calendar', title: 'Pick a date', on: { click: toggle } },
       icon('calendarDays', 18)
     ),
-    todayButton('btn-header-today', () => selected() !== currentDay()),
     show(
       () => isOpen.read(),
       () => {
@@ -70,6 +69,7 @@ export const dateNavigator = (): HTMLElement => {
   return element(
     'div',
     { class: 'header-date-navigator' },
+    todayButton('btn-header-today', () => todoStore.selectedDay.read() !== currentDay()),
     element(
       'div',
       { class: 'nav-group' },

@@ -23,6 +23,8 @@ const applyAppearance = (theme: Theme, accentColor: string): void => {
   root.style.setProperty('--color-primary', colors.primary);
   root.style.setProperty('--color-primary-hover', colors.hover);
   root.style.setProperty('--color-primary-light', colors.light);
+  root.style.setProperty('--header-rgb', colors.isLight ? '0, 0, 0' : '255, 255, 255');
+  root.style.setProperty('--header-active', colors.isLight ? 'black' : colors.primary);
 };
 
 class ThemeStore {

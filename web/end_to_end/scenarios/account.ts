@@ -120,6 +120,39 @@ const preferences: Scenario = {
   },
 };
 
+const headerColors: Scenario = {
+  name: 'account header text follows the accent colour',
+  run: async world => {
+    const page = await world.signedIn(await world.account(), '/settings');
+    const colorsOf = (selector: string): Promise<string[]> =>
+      page
+        .locator(selector)
+        .evaluateAll(found => found.map(element => getComputedStyle(element).color));
+    for (const [accent, text] of [
+      ['#fff176', 'rgb(0, 0, 0)'],
+      ['#ff9800', 'rgb(255, 255, 255)'],
+      ['#ffffff', 'rgb(0, 0, 0)'],
+    ]) {
+      await page.locator('.custom-swatch input').evaluate((input, value) => {
+        (input as HTMLInputElement).value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, accent);
+      await page.waitForTimeout(300);
+      assert.deepEqual(await colorsOf('.app-header h1, .app-header .btn-icon'), [text, text]);
+    }
+    await world.saved(page);
+    await page.getByTitle('Back to Todos').click();
+    await page.getByTitle('Next Day').waitFor();
+    await page.waitForTimeout(300);
+    const colors = await colorsOf('.app-header h1, .app-header button');
+    assert.ok(colors.length > 10);
+    assert.ok(
+      colors.every(color => /^rgba?\(0, 0, 0/.test(color)),
+      colors.join(' ')
+    );
+  },
+};
+
 const dataMove: Scenario = {
   name: 'account export and import',
   run: async world => {
@@ -140,4 +173,11 @@ const dataMove: Scenario = {
   },
 };
 
-export const accountScenarios = [landing, lifecycle, expiredToken, preferences, dataMove];
+export const accountScenarios = [
+  landing,
+  lifecycle,
+  expiredToken,
+  preferences,
+  headerColors,
+  dataMove,
+];
