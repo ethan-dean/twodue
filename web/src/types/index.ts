@@ -17,6 +17,10 @@ export interface RegistrationResponse {
   email: string;
 }
 
+export interface Keyed {
+  key: string;
+}
+
 export interface Todo {
   id: number | null;
   text: string;

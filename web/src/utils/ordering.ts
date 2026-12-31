@@ -50,3 +50,17 @@ export const removedPure = <T extends Positioned>(
   items: T[],
   isRemoved: (item: T) => boolean
 ): T[] => numberedPure(sortedPure(items).filter(item => !isRemoved(item)));
+
+export const byNamePure = <T extends { id: number }>(
+  records: T[],
+  namePure: (record: T) => string
+): T[] => {
+  const orderPure = (record: T): string[] => [namePure(record).toLowerCase(), namePure(record)];
+  return [...records].sort((first, second) => {
+    const [firstLower, firstName] = orderPure(first);
+    const [secondLower, secondName] = orderPure(second);
+    if (firstLower !== secondLower) return firstLower < secondLower ? -1 : 1;
+    if (firstName !== secondName) return firstName < secondName ? -1 : 1;
+    return first.id - second.id;
+  });
+};

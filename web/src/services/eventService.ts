@@ -29,6 +29,8 @@ class EventService {
   private token: string | null = null;
   private socket: WebSocket | null = null;
   private handlers = new Set<Handler>();
+  private resumeHandlers = new Set<() => void>();
+  private connection: 'first' | 'broken' | 'resuming' | 'live' = 'first';
   private reconnectAttempts = 0;
   private reconnectTimer: number | undefined;
   private pingTimer: number | undefined;
@@ -44,7 +46,12 @@ class EventService {
   disconnect(): void {
     this.token = null;
     this.reconnectAttempts = 0;
+    this.connection = 'first';
     this.close();
+  }
+
+  onResume(callback: () => void): void {
+    this.resumeHandlers.add(callback);
   }
 
   subscribe(types: readonly EventType[], callback: Handler['callback']): () => void {
@@ -84,6 +91,7 @@ class EventService {
 
   private reconnect(): void {
     this.close();
+    if (this.connection !== 'first') this.connection = 'broken';
     const token = this.token;
     if (!token || this.reconnectAttempts >= RECONNECT_ATTEMPTS_MAX) return;
     const delay = reconnectDelayMsPure(this.reconnectAttempts);
@@ -100,6 +108,12 @@ class EventService {
     this.send({ type: 'ping' });
   }
 
+  private resume(): void {
+    if (this.connection !== 'resuming') return;
+    this.connection = 'live';
+    this.resumeHandlers.forEach(callback => callback());
+  }
+
   private send(message: object): void {
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
@@ -112,12 +126,15 @@ class EventService {
         SUBSCRIPTIONS.forEach(id => {
           this.send({ id, type: 'subscribe', payload: operationPure(id) });
         });
+        this.connection = this.connection === 'broken' ? 'resuming' : 'live';
+        this.send({ type: 'ping' });
         break;
       case 'ping':
         this.send({ type: 'pong' });
         break;
       case 'pong':
         this.reconnectAttempts = 0;
+        this.resume();
         break;
       case 'next':
         this.deliver(message);
