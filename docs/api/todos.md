@@ -1,23 +1,25 @@
 # todos
 
 ## Operations
-T = `TODOS_CHANGED`, R = `RECURRING_CHANGED`.
+T = `TODOS_CHANGED` with the changed dates, R = `RECURRING_CHANGED`.
 
-| REST | GraphQL | Events | Errors |
+| REST | GraphQL | Event | Errors |
 |---|---|---|---|
-| `GET /api/todos` | `todos` | none, even when rollover writes | neither `date` nor both range ends |
-| `POST /api/todos` | `createTodo` | plain: T. Recurring for today or earlier: R, T. Recurring for a later date: R | |
-| `PUT /api/todos/{id}/text` | `updateTodoText` | T; also R if the new text recurs | A |
-| `PUT /api/todos/{id}/position` | `updateTodoPosition` | T; none if rejected | A, `Todo not found in list` |
-| `PUT /api/todos/{id}/assigned-date` | `updateTodoAssignedDate` | T for both dates; none if unchanged | A |
+| `GET /api/todos` | `todos` | R when it rolls over, otherwise none | neither `date` nor both range ends |
+| `POST /api/todos` | `createTodo` | T, or R if it recurs | |
+| `PUT /api/todos/{id}/text` | `updateTodoText` | T, or R if the new text recurs | A |
+| `PUT /api/todos/{id}/position` | `updateTodoPosition` | T | A, `Todo not found in list` |
+| `PUT /api/todos/{id}/assigned-date` | `updateTodoAssignedDate` | T with both dates | A |
 | `POST /api/todos/{id}/complete` | `completeTodo` | T | A |
 | `POST /api/todos/{id}/uncomplete` | `uncompleteTodo` | T | A |
 | `DELETE /api/todos/{id}` | `deleteTodo` | all future: R. Otherwise T | A |
 | `POST /api/todos/virtual/complete` | `completeVirtualTodo` | T | B |
 | `POST /api/todos/virtual/update-text` | `updateVirtualTodoText` | T | B |
-| `POST /api/todos/virtual/update-position` | `updateVirtualTodoPosition` | T; none if rejected | B |
-| `POST /api/todos/virtual/update-assigned-date` | `updateVirtualTodoAssignedDate` | T for both dates | B |
+| `POST /api/todos/virtual/update-position` | `updateVirtualTodoPosition` | T | B |
+| `POST /api/todos/virtual/update-assigned-date` | `updateVirtualTodoAssignedDate` | T with both dates | B |
 | `DELETE /api/todos/virtual` | `deleteVirtualTodo` | all future: R. Otherwise T | B |
+
+An import sends R.
 
 A: `Todo not found`, `Unauthorized access to todo`. B: `Recurring todo not found`, `Unauthorized access`.
 
@@ -49,7 +51,7 @@ Runs inside `todos` when the requested date is today, or the range contains toda
 4. Today's recurring instances are materialized or repositioned after the rolled ones.
 5. Then today's other unfinished todos, then finished ones.
 
-Missed occurrences that were never materialized are not created. The last rollover date is stored per user.
+Missed occurrences that were never materialized are not created. The last rollover date is stored per user. Each rollover raises the version by one and sends R, even if no todo moved.
 
 ## Positions
 - Stored positions are 1-based per user and date. The `position` argument of the reorder mutations is a 0-based index into the displayed list.

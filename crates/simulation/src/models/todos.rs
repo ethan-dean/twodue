@@ -55,6 +55,7 @@ pub struct Rolled {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TodosState {
+    pub version: i32,
     pub days: BTreeMap<NaiveDate, Vec<Entry>>,
     pub series: Vec<Series>,
     pub skips: BTreeSet<(usize, NaiveDate)>,
@@ -62,6 +63,7 @@ pub struct TodosState {
 }
 
 matches_fields!(TodosState {
+    version,
     days,
     series,
     skips,
@@ -83,10 +85,10 @@ matches_fields!(Shown {
     entry
 });
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     Series,
-    Day(NaiveDate),
+    Days(Vec<NaiveDate>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -120,7 +122,7 @@ pub enum TodosOperation {
 #[derive(Clone, Debug)]
 pub struct Success {
     pub shown: Option<Shown>,
-    pub changes: Vec<Change>,
+    pub change: Change,
 }
 
 type Outcome = Result<Success, &'static str>;
@@ -160,10 +162,10 @@ fn recurrence_in_pure(text: &str) -> Option<(RecurrenceType, String)> {
     })
 }
 
-fn success_pure(shown: Shown, changes: Vec<Change>) -> Success {
+fn success_pure(shown: Shown, change: Change) -> Success {
     Success {
         shown: Some(shown),
-        changes,
+        change,
     }
 }
 
@@ -274,9 +276,9 @@ impl TodosState {
             .collect()
     }
 
-    pub fn roll_over(&mut self, today: NaiveDate) {
+    pub fn roll_over(&mut self, today: NaiveDate) -> bool {
         if self.rolled == Some(Rolled { date: today }) {
-            return;
+            return false;
         }
         let due_today: Vec<usize> = (0..self.series.len())
             .filter(|index| self.is_active_pure(*index, today))
@@ -317,6 +319,7 @@ impl TodosState {
         rolled.extend(current);
         self.put_day(today, rolled);
         self.rolled = Some(Rolled { date: today });
+        true
     }
 
     fn is_active_pure(&self, index: usize, date: NaiveDate) -> bool {
@@ -351,11 +354,11 @@ impl TodosState {
             done_at: None,
             is_rolled: false,
         };
-        let mut changes = vec![Change::Day(date)];
+        let mut change = Change::Days(vec![date]);
         if let Some((recurrence, kept)) = recurrence {
             entry.series = Some(self.start_series(&kept, recurrence, date));
             entry.text = kept;
-            changes.insert(0, Change::Series);
+            change = Change::Series;
             if date > today {
                 let shown = Shown {
                     date,
@@ -363,7 +366,7 @@ impl TodosState {
                     is_virtual: true,
                     entry,
                 };
-                return Ok(success_pure(shown, vec![Change::Series]));
+                return Ok(success_pure(shown, Change::Series));
             }
         }
         let mut entries = self.day_pure(date);
@@ -376,7 +379,7 @@ impl TodosState {
         let index = index.min(entries.iter().filter(|entry| !entry.is_done).count());
         entries.insert(index, entry);
         self.put_day(date, entries);
-        Ok(success_pure(self.shown_pure(date, index), changes))
+        Ok(success_pure(self.shown_pure(date, index), change))
     }
 
     fn start_series(&mut self, text: &str, recurrence: RecurrenceType, start: NaiveDate) -> usize {
@@ -406,14 +409,14 @@ impl TodosState {
         let mut entries = self.day_pure(date);
         self.detach(&mut entries[index]);
         text.clone_into(&mut entries[index].text);
-        let mut changes = vec![Change::Day(date)];
+        let mut change = Change::Days(vec![date]);
         if let Some((recurrence, kept)) = recurrence {
             entries[index].series = Some(self.start_series(&kept, recurrence, date));
             entries[index].text = kept;
-            changes.insert(0, Change::Series);
+            change = Change::Series;
         }
         self.put_day(date, entries);
-        Ok(success_pure(self.shown_pure(date, index), changes))
+        Ok(success_pure(self.shown_pure(date, index), change))
     }
 
     fn finish_at(&mut self, date: NaiveDate, index: usize, is_done: bool) -> Success {
@@ -430,7 +433,7 @@ impl TodosState {
             },
         );
         self.put_day(date, entries);
-        success_pure(self.shown_pure(date, boundary), vec![Change::Day(date)])
+        success_pure(self.shown_pure(date, boundary), Change::Days(vec![date]))
     }
 
     fn reorder(
@@ -440,7 +443,7 @@ impl TodosState {
         index: usize,
         position: i32,
         everything: bool,
-    ) -> Outcome {
+    ) -> Result<(Success, bool), &'static str> {
         if position < 0 {
             return Err(POSITION_NEGATIVE);
         }
@@ -452,11 +455,8 @@ impl TodosState {
         }
         let boundary = offset + entries.iter().filter(|entry| !entry.is_done).count();
         if entries[index].is_done == (goal < boundary) {
-            let shown = Some(self.shown_pure(date, index));
-            return Ok(Success {
-                shown,
-                changes: Vec::new(),
-            });
+            let shown = self.shown_pure(date, index);
+            return Ok((success_pure(shown, Change::Days(vec![date])), false));
         }
         let (from, to) = if everything || goal < offset {
             entries.splice(0..0, virtuals);
@@ -467,10 +467,8 @@ impl TodosState {
         let entry = entries.remove(from);
         entries.insert(to, entry);
         self.put_day(date, entries);
-        Ok(success_pure(
-            self.shown_pure(date, to),
-            vec![Change::Day(date)],
-        ))
+        let success = success_pure(self.shown_pure(date, to), Change::Days(vec![date]));
+        Ok((success, true))
     }
 
     fn reschedule_from(&mut self, from: NaiveDate, index: usize, to: NaiveDate) -> Success {
@@ -483,10 +481,7 @@ impl TodosState {
         let boundary = entries.iter().filter(|entry| !entry.is_done).count();
         entries.insert(boundary, entry);
         self.put_day(to, entries);
-        success_pure(
-            self.shown_pure(to, boundary),
-            vec![Change::Day(from), Change::Day(to)],
-        )
+        success_pure(self.shown_pure(to, boundary), Change::Days(vec![from, to]))
     }
 
     fn remove(&mut self, date: NaiveDate, index: usize) -> Entry {
@@ -507,7 +502,7 @@ impl TodosState {
         self.days.retain(|_, entries| !entries.is_empty());
         Success {
             shown: None,
-            changes: vec![Change::Series],
+            change: Change::Series,
         }
     }
 
@@ -535,7 +530,7 @@ impl TodosState {
             self.put_day(date, entries);
             return Ok(success_pure(
                 self.shown_pure(date, index),
-                vec![Change::Day(date)],
+                Change::Days(vec![date]),
             ));
         }
         if !self.is_due_pure(series, occurrence.date) {
@@ -556,7 +551,7 @@ impl TodosState {
         self.put_day(date, entries);
         Ok(success_pure(
             self.shown_pure(date, index),
-            vec![Change::Day(date)],
+            Change::Days(vec![date]),
         ))
     }
 
@@ -576,23 +571,21 @@ impl TodosState {
             .count();
         let everything = date > today && position < at_pure(plain);
         let outcome = self.reorder(date, virtuals, index, position, everything);
-        if outcome
-            .as_ref()
-            .map_or(true, |success| success.changes.is_empty())
-        {
-            let was_virtual =
-                before.days.get(&date).map(Vec::len) != self.days.get(&date).map(Vec::len);
-            *self = before;
-            return outcome.map(|success| Success {
-                shown: success.shown.map(|shown| Shown {
-                    is_virtual: was_virtual,
-                    position: if was_virtual { 0 } else { shown.position },
-                    ..shown
-                }),
-                ..success
-            });
+        if let Ok((success, true)) = outcome {
+            return Ok(success);
         }
-        outcome
+        let was_virtual =
+            before.days.get(&date).map(Vec::len) != self.days.get(&date).map(Vec::len);
+        *self = before;
+        let (success, _) = outcome?;
+        Ok(Success {
+            shown: success.shown.map(|shown| Shown {
+                is_virtual: was_virtual,
+                position: if was_virtual { 0 } else { shown.position },
+                ..shown
+            }),
+            ..success
+        })
     }
 
     pub fn apply(&mut self, operation: &TodosOperation, today: NaiveDate) -> Outcome {
@@ -603,22 +596,15 @@ impl TodosState {
             TodosOperation::EditText(target, text) => self.edit_text(*target, text),
             TodosOperation::Move(target, position) => {
                 let (date, index) = self.find_pure(*target)?;
-                self.reorder(
-                    date,
-                    self.virtuals_pure(date, today),
-                    index,
-                    *position,
-                    false,
-                )
+                let virtuals = self.virtuals_pure(date, today);
+                let (success, _) = self.reorder(date, virtuals, index, *position, false)?;
+                Ok(success)
             }
             TodosOperation::Reschedule(target, to) => {
                 let (date, index) = self.find_pure(*target)?;
                 if date == *to {
-                    let shown = Some(self.shown_pure(date, index));
-                    return Ok(Success {
-                        shown,
-                        changes: Vec::new(),
-                    });
+                    let shown = self.shown_pure(date, index);
+                    return Ok(success_pure(shown, Change::Days(vec![date])));
                 }
                 Ok(self.reschedule_from(date, index, *to))
             }
@@ -645,7 +631,7 @@ impl TodosState {
                 let (date, index) = self.materialized(*occurrence)?;
                 if date == *to {
                     let shown = self.shown_pure(date, index);
-                    return Ok(success_pure(shown, vec![Change::Day(date)]));
+                    return Ok(success_pure(shown, Change::Days(vec![date])));
                 }
                 Ok(self.reschedule_from(date, index, *to))
             }
@@ -664,7 +650,7 @@ impl TodosState {
         self.detach(&mut entry);
         Ok(Success {
             shown: None,
-            changes: vec![Change::Day(date)],
+            change: Change::Days(vec![date]),
         })
     }
 
@@ -681,7 +667,7 @@ impl TodosState {
         self.skips.insert((series, occurrence.date));
         Ok(Success {
             shown: None,
-            changes: vec![Change::Day(date)],
+            change: Change::Days(vec![date]),
         })
     }
 }
@@ -721,6 +707,7 @@ pub fn state_pure(tables: &crate::stores::todos::TodosTables, user_id: i32) -> T
         date: rollover.date,
     });
     TodosState {
+        version: tables.versions.get(&user_id).copied().unwrap_or(0),
         days,
         series,
         skips,

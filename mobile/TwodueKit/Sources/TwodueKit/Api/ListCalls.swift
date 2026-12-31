@@ -1,5 +1,5 @@
 enum ListCalls {
-    static func listsPure() -> ApiCall<[LaterList]> {
+    static func listsPure() -> ApiCall<Versioned<[LaterList]>> {
         ApiCall(.laterLists)
     }
 
@@ -15,7 +15,7 @@ enum ListCalls {
         ApiCall(.deleteLaterList, ["id": .id(id)])
     }
 
-    static func itemsPure(listId: RecordId) -> ApiCall<[LaterItem]> {
+    static func itemsPure(listId: RecordId) -> ApiCall<Versioned<[LaterItem]>> {
         ApiCall(.laterListTodos, ["listId": .id(listId)])
     }
 

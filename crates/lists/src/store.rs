@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use foundation::fault::Fault;
+use foundation::version::VersionedTransaction;
 
 use crate::model::{Item, List, ListEvent};
 
@@ -10,7 +11,7 @@ pub trait ListsStore: Send + Sync {
 }
 
 #[async_trait]
-pub trait ListsTransaction: Send {
+pub trait ListsTransaction: VersionedTransaction {
     async fn lists(&mut self) -> Result<Vec<List>, Fault>;
     async fn list(&mut self, id: i32) -> Result<Option<List>, Fault>;
     async fn insert_lists(&mut self, names: Vec<String>) -> Result<Vec<i32>, Fault>;

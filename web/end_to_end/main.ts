@@ -13,6 +13,7 @@ import { recurringScenarios } from './scenarios/recurring.ts';
 import { routineScenarios } from './scenarios/routines.ts';
 import { todoScenarios } from './scenarios/todos.ts';
 import { typingScenarios } from './scenarios/typing.ts';
+import { versionScenarios } from './scenarios/versions.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const SCREENSHOTS = path.join(ROOT, '.local/web_failures');
@@ -34,6 +35,7 @@ const scenarios: Scenario[] = [
   ...navigationScenarios,
   ...draggingScenarios,
   ...instantScenarios,
+  ...versionScenarios,
 ];
 
 const findBrowser = (): string => {

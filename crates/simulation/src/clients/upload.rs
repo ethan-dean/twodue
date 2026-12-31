@@ -293,6 +293,7 @@ fn random_teuxdeux(random: &mut Random, today: NaiveDate) -> Upload {
         done_at: None,
     };
     let lists = ListsState {
+        version: 0,
         sheets: vec![Sheet {
             id: Id::New,
             name,

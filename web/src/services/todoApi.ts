@@ -1,72 +1,95 @@
 import { request } from './api';
-import type { Todo } from '../types';
+import type { Versioned, Todo } from '../types';
 
 export const todoApi = {
-  getTodosForDateRange(startDate: string, endDate: string): Promise<Todo[]> {
+  getTodosForDateRange(startDate: string, endDate: string): Promise<Versioned<Todo[]>> {
     return request('todos', { startDate, endDate });
   },
 
-  createTodo(text: string, assignedDate: string): Promise<Todo> {
-    return request('createTodo', { text, assignedDate });
+  createTodo(version: number, text: string, assignedDate: string): Promise<Todo> {
+    return request('createTodo', { version, text, assignedDate });
   },
 
-  updateTodoText(id: number, text: string): Promise<Todo> {
-    return request('updateTodoText', { id, text });
+  updateTodoText(version: number, id: number, text: string): Promise<Todo> {
+    return request('updateTodoText', { version, id, text });
   },
 
-  updateTodoPosition(id: number, position: number): Promise<Todo> {
-    return request('updateTodoPosition', { id, position });
+  updateTodoPosition(version: number, id: number, position: number): Promise<Todo> {
+    return request('updateTodoPosition', { version, id, position });
   },
 
-  updateTodoAssignedDate(id: number, toDate: string): Promise<Todo> {
-    return request('updateTodoAssignedDate', { id, toDate });
+  updateTodoAssignedDate(version: number, id: number, toDate: string): Promise<Todo> {
+    return request('updateTodoAssignedDate', { version, id, toDate });
   },
 
-  completeTodo(id: number): Promise<Todo> {
-    return request('completeTodo', { id });
+  completeTodo(version: number, id: number): Promise<Todo> {
+    return request('completeTodo', { version, id });
   },
 
-  uncompleteTodo(id: number): Promise<Todo> {
-    return request('uncompleteTodo', { id });
+  uncompleteTodo(version: number, id: number): Promise<Todo> {
+    return request('uncompleteTodo', { version, id });
   },
 
-  deleteTodo(id: number, deleteAllFuture = false): Promise<{ message: string }> {
-    return request('deleteTodo', { id, deleteAllFuture });
+  deleteTodo(version: number, id: number, deleteAllFuture = false): Promise<{ message: string }> {
+    return request('deleteTodo', { version, id, deleteAllFuture });
   },
 
-  completeVirtualTodo(recurringTodoId: number, instanceDate: string): Promise<Todo> {
-    return request('completeVirtualTodo', { recurringTodoId, instanceDate });
+  completeVirtualTodo(
+    version: number,
+    recurringTodoId: number,
+    instanceDate: string
+  ): Promise<Todo> {
+    return request('completeVirtualTodo', { version, recurringTodoId, instanceDate });
   },
 
   updateVirtualTodoText(
+    version: number,
     recurringTodoId: number,
     instanceDate: string,
     text: string
   ): Promise<Todo> {
-    return request('updateVirtualTodoText', { recurringTodoId, instanceDate, text });
+    return request('updateVirtualTodoText', { version, recurringTodoId, instanceDate, text });
   },
 
   updateVirtualTodoPosition(
+    version: number,
     recurringTodoId: number,
     instanceDate: string,
     position: number
   ): Promise<Todo> {
-    return request('updateVirtualTodoPosition', { recurringTodoId, instanceDate, position });
+    return request('updateVirtualTodoPosition', {
+      version,
+      recurringTodoId,
+      instanceDate,
+      position,
+    });
   },
 
   updateVirtualTodoAssignedDate(
+    version: number,
     recurringTodoId: number,
     instanceDate: string,
     toDate: string
   ): Promise<Todo> {
-    return request('updateVirtualTodoAssignedDate', { recurringTodoId, instanceDate, toDate });
+    return request('updateVirtualTodoAssignedDate', {
+      version,
+      recurringTodoId,
+      instanceDate,
+      toDate,
+    });
   },
 
   deleteVirtualTodo(
+    version: number,
     recurringTodoId: number,
     instanceDate: string,
     deleteAllFuture = false
   ): Promise<{ message: string }> {
-    return request('deleteVirtualTodo', { recurringTodoId, instanceDate, deleteAllFuture });
+    return request('deleteVirtualTodo', {
+      version,
+      recurringTodoId,
+      instanceDate,
+      deleteAllFuture,
+    });
   },
 };

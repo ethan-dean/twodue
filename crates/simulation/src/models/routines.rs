@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::models::calendar::weekday_pure;
 use crate::models::kit::{
-    Id, Matches, POSITION_NEGATIVE, POSITION_OUT_OF_RANGE, When, Window, at_pure,
+    ACTION_REQUIRED, DAY_OUT_OF_RANGE, DAY_REPEATED, Id, Matches, NAME_REQUIRED, NAME_TOO_LONG,
+    NOTES_TOO_LONG, POSITION_NEGATIVE, POSITION_OUT_OF_RANGE, When, Window, at_pure,
     check_item_text_pure, check_words_pure, index_pure, matches_exactly, matches_fields,
 };
 use crate::models::todos::Target;
@@ -72,10 +73,11 @@ matches_fields!(Plan {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoutinesState {
+    pub version: i32,
     pub plans: Vec<Plan>,
 }
 
-matches_fields!(RoutinesState { plans });
+matches_fields!(RoutinesState { version, plans });
 
 #[derive(Clone, Debug)]
 pub enum RoutinesOperation {
@@ -208,8 +210,7 @@ fn marked_pure(run: &Run) -> Run {
 }
 
 fn check_name_pure(name: &str) -> Result<(), Vec<&'static str>> {
-    let too_long = "Name must be at most 255 characters";
-    check_words_pure(name, 255, "Name is required", too_long).map_err(|error| vec![error])
+    check_words_pure(name, 255, NAME_REQUIRED, NAME_TOO_LONG).map_err(|error| vec![error])
 }
 
 fn check_text_pure(text: &str) -> Result<(), Vec<&'static str>> {
@@ -218,7 +219,7 @@ fn check_text_pure(text: &str) -> Result<(), Vec<&'static str>> {
 
 fn check_notes_pure(notes: Option<&String>) -> Result<(), Vec<&'static str>> {
     if notes.is_some_and(|notes| notes.chars().count() > 10_000) {
-        return Err(vec!["Notes must be at most 10000 characters"]);
+        return Err(vec![NOTES_TOO_LONG]);
     }
     Ok(())
 }
@@ -359,6 +360,20 @@ impl Plan {
         self.runs
             .iter()
             .position(|run| run.status == ExecutionStatus::InProgress)
+    }
+}
+
+impl RoutinesOperation {
+    pub const fn is_read_pure(&self) -> bool {
+        matches!(
+            self,
+            Self::ReadAll
+                | Self::Read(_)
+                | Self::Prompts
+                | Self::Active(_)
+                | Self::Analytics(..)
+                | Self::History(..)
+        )
     }
 }
 
@@ -528,10 +543,7 @@ impl RoutinesState {
                 let oldest = today - Days::new(2);
                 self.plans[plan].dismissed.retain(|day| *day >= oldest);
                 self.plans[plan].dismissed.insert(today);
-                Ok(RoutinesSuccess {
-                    reply: RoutinesReply::Nothing,
-                    change: None,
-                })
+                Ok(self.done_pure(plan, RoutinesReply::Nothing, RoutineAction::PromptDismissed))
             }
             _ => self.apply_to_run(operation, today),
         }
@@ -541,11 +553,10 @@ impl RoutinesState {
         let mut schedule = BTreeMap::new();
         for (day, time) in entries {
             if *day < 0 || *day > 6 {
-                let message = "Day of week must be between 0 (Sunday) and 6 (Saturday)";
-                return Err(vec![message]);
+                return Err(vec![DAY_OUT_OF_RANGE]);
             }
             if schedule.insert(*day, *time).is_some() {
-                return Err(vec!["Day of week must not repeat"]);
+                return Err(vec![DAY_REPEATED]);
             }
         }
         let plan = self.find_pure(target)?;
@@ -563,10 +574,7 @@ impl RoutinesState {
                 let plan = self.find_pure(*target)?;
                 if let Some(run) = self.plans[plan].active_pure() {
                     let reply = RoutinesReply::Run(Some(self.plans[plan].runs[run].clone()));
-                    return Ok(RoutinesSuccess {
-                        reply,
-                        change: None,
-                    });
+                    return Ok(self.done_pure(plan, reply, RoutineAction::ExecutionStarted));
                 }
                 let run = self.plans[plan].new_run_pure(today, ExecutionStatus::InProgress);
                 self.plans[plan].runs.push(run.clone());
@@ -626,7 +634,7 @@ impl RoutinesState {
 
     fn mark(&mut self, target: Target, step: i32, action: &str) -> Outcome {
         if action.trim().is_empty() {
-            return Err(vec!["Action is required"]);
+            return Err(vec![ACTION_REQUIRED]);
         }
         let (plan, run) = self.find_run_pure(target)?;
         if self.plans[plan].runs[run].status != ExecutionStatus::InProgress {
@@ -700,13 +708,10 @@ impl RoutinesState {
     }
 
     pub fn apply(&mut self, operation: &RoutinesOperation, today: NaiveDate) -> Outcome {
+        if operation.is_read_pure() {
+            return self.read_pure(operation, today);
+        }
         match operation {
-            RoutinesOperation::ReadAll
-            | RoutinesOperation::Read(_)
-            | RoutinesOperation::Prompts
-            | RoutinesOperation::Active(_)
-            | RoutinesOperation::Analytics(..)
-            | RoutinesOperation::History(..) => self.read_pure(operation, today),
             RoutinesOperation::AddStep(target, text, notes, position) => {
                 self.add_step(*target, text, notes.as_ref(), *position)
             }
@@ -809,6 +814,7 @@ pub fn state_pure(tables: &RoutinesTables, user_id: i32) -> RoutinesState {
         .values()
         .filter(|routine| routine.user_id == user_id);
     RoutinesState {
+        version: tables.versions.get(&user_id).copied().unwrap_or(0),
         plans: owned.map(|routine| plan_pure(tables, routine)).collect(),
     }
 }

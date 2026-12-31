@@ -6,9 +6,10 @@ struct TodoEvent: Decodable, Sendable {
         case recurringChanged = "RECURRING_CHANGED"
     }
 
-    struct Details: Decodable, Sendable { let date: Day? }
+    struct Details: Decodable, Sendable { let dates: [Day] }
 
     let type: Kind
+    let version: Int32
     let data: Details
 }
 
@@ -25,6 +26,7 @@ struct ListEvent: Decodable, Sendable {
         let action: Action
     }
 
+    let version: Int32
     let data: Details
 }
 
@@ -37,6 +39,7 @@ struct RoutineEvent: Decodable, Sendable {
         case runCompleted = "EXECUTION_COMPLETED"
         case runAbandoned = "EXECUTION_ABANDONED"
         case stepCompleted = "STEP_COMPLETED"
+        case promptDismissed = "PROMPT_DISMISSED"
     }
 
     struct Details: Decodable, Sendable {
@@ -44,6 +47,7 @@ struct RoutineEvent: Decodable, Sendable {
         let action: Action
     }
 
+    let version: Int32
     let data: Details
 }
 

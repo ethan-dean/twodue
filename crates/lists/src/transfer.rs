@@ -5,12 +5,13 @@ use contracts::wire::{ImportReply, ListItemRecord, ListRecord, ListsData, UserRe
 use foundation::fault::Fault;
 use foundation::graphql::format_instant_pure;
 use foundation::text::unique_names_pure;
+use foundation::version::{Edit, raise_version};
 use std::sync::Arc;
 use tonic::{Request, Response, Status};
 
 use crate::items::{lists_ordered_pure, numbered_pure, ordered_pure};
 use crate::messages::LIST_NAME;
-use crate::model::Item;
+use crate::model::{Item, ListAction};
 use crate::service::ListsService;
 
 fn instant_pure(text: &str) -> Result<DateTime<Utc>, Fault> {
@@ -101,7 +102,13 @@ impl Transfer<ListsData> for ListsService {
         if !items.is_empty() {
             transaction.insert_items(items).await?;
         }
-        transaction.commit().await
+        let version = raise_version(transaction.as_mut()).await?;
+        let edit = Edit {
+            user_id: records.user_id,
+            version,
+        };
+        self.finish(transaction, edit, None, ListAction::ListCreated)
+            .await
     }
 }
 

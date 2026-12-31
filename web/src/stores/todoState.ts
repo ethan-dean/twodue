@@ -53,8 +53,30 @@ const changedAroundPure = (
   return todo ? changedPure(todos, todo.assignedDate, list => change(list, todo)) : todos;
 };
 
+const contentPure = (todo: ShownTodo): unknown[] => [
+  todo.key,
+  todo.text,
+  todo.instanceDate,
+  todo.recurringTodoId,
+  todo.isCompleted,
+  todo.isRolledOver,
+];
+
 const signaturePure = (list: ShownTodo[]): string =>
   JSON.stringify(sortedPure(list).map(todo => ({ ...todo, completedAt: null })));
+
+const virtualKeysPure = (list: ShownTodo[]): string[] =>
+  list.filter(todo => todo.isVirtual).map(todo => todo.key);
+
+export const isSameDayPure = (before: Todos, after: Todos, day: Day): boolean => {
+  const lists = [before.get(day) ?? [], after.get(day) ?? []];
+  const virtual = new Set(lists.flatMap(virtualKeysPure));
+  const [first, second] = lists.map(list => {
+    const stored = displayedPure(list).filter(todo => !virtual.has(todo.key));
+    return JSON.stringify(stored.map(contentPure));
+  });
+  return first === second;
+};
 
 export const fetchedPure = (todos: Todos, days: Day[], fetched: ShownTodo[]): Todos => {
   const next = new Map(todos);

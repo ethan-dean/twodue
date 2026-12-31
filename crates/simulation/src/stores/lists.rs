@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use foundation::fault::Fault;
+use foundation::version::VersionedTransaction;
 use lists::model::{Item, List, ListEvent};
 use lists::store::{ListsStore, ListsTransaction};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,6 +12,7 @@ use crate::engine::database::{SimulatedDatabase, SimulatedTransaction, Tables};
 pub struct ListsTables {
     pub lists: BTreeMap<i32, List>,
     pub items: BTreeMap<i32, Item>,
+    pub versions: BTreeMap<i32, i32>,
 }
 
 impl Tables for ListsTables {
@@ -55,6 +57,24 @@ impl ListsStore for SimulatedLists {
             data: self.0.begin(None).await?,
             user_id,
         }))
+    }
+}
+
+#[async_trait]
+impl VersionedTransaction for UserTransaction {
+    async fn version(&mut self) -> Result<i32, Fault> {
+        let user_id = self.user_id;
+        let query = |tables: &ListsTables| tables.versions.get(&user_id).copied().unwrap_or(0);
+        self.data.read(query).await
+    }
+
+    async fn set_version(&mut self, version: i32) -> Result<(), Fault> {
+        let user_id = self.user_id;
+        let change = move |tables: &mut ListsTables| {
+            let previous = tables.versions.insert(user_id, version).unwrap_or(0);
+            assert!(version == previous + 1);
+        };
+        self.data.write(change).await
     }
 }
 

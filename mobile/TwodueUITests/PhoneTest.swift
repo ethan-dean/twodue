@@ -34,13 +34,14 @@ class PhoneTest: XCTestCase {
         XCTContext.runActivity(named: name) { _ in }
     }
 
-    func launch(isNew: Bool, isOffline: Bool = false) {
+    func launch(isNew: Bool, isOffline: Bool = false, isSilent: Bool = false) {
         app.terminate()
         app.launchArguments = isNew ? ["-reset"] : []
         app.launchEnvironment = [
             "TWODUE_SERVER": isOffline ? unreachableServer : Backend.server,
             "TWODUE_UNDER_TEST": "yes",
         ]
+        if isSilent { app.launchEnvironment["TWODUE_SILENT_SOCKETS"] = "yes" }
         app.launch()
     }
 

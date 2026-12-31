@@ -319,9 +319,9 @@ pub fn random_operation(random: &mut Random, scene: &Scene<'_>) -> Operation {
             let start = scene.today - Days::new(random.below(3));
             Operation::ReadTodos(start, start + Days::new(random.below(6)))
         }
-        20..=59 => Operation::Todos(random_todos_operation(random, scene)),
-        60..=76 => Operation::Lists(random_lists_operation(random, scene)),
-        77..=97 => Operation::Routines(random_routines_operation(random, scene)),
+        20..=59 => Operation::Todos(random_todos_operation(random, scene), 0),
+        60..=76 => Operation::Lists(random_lists_operation(random, scene), 0),
+        77..=97 => Operation::Routines(random_routines_operation(random, scene), 0),
         _ => Operation::Import(Box::new(random_upload(random, scene.today))),
     }
 }

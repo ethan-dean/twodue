@@ -70,28 +70,20 @@ final class RoutineTests: PhoneTest {
         step("finishing a step elsewhere")
         let query = """
             query ($id: Int!) {
-              activeRoutineExecution(routineId: $id) { id stepCompletions { stepId } }
+              activeRoutineExecution(routineId: $id) { data { id stepCompletions { stepId } } }
             }
             """
-        let data = try await backend.send(query, ["id": id])
-        let run = data["activeRoutineExecution"] as? Json
+        let answer = try await backend.read(query, "activeRoutineExecution", ["id": id])
+        let run = answer["data"] as? Json
         let runId = try idPure(run)
         let steps = run?["stepCompletions"] as? [Json] ?? []
         let stepId = try XCTUnwrap(steps.first?["stepId"] as? Int)
-        try await backend.send(
-            """
-            mutation ($run: Int!, $step: Int!) {
-              completeRoutineStep(completionId: $run, stepId: $step, action: "complete") { id }
-            }
-            """,
-            ["run": runId, "step": stepId]
-        )
+        let values = #"completionId: \#(runId), stepId: \#(stepId), action: "complete""#
+        try await backend.edit("completeRoutineStep", values, returning: "id")
         see("1 of 2")
         step("ending the run elsewhere")
-        try await backend.send(
-            "mutation ($run: Int!) { abandonRoutineExecution(completionId: $run) { id } }",
-            ["run": runId]
-        )
+        try await backend.edit(
+            "abandonRoutineExecution", "completionId: \(runId)", returning: "id")
         gone(any("progress"))
     }
 
@@ -125,7 +117,8 @@ final class RoutineTests: PhoneTest {
         step("checking nothing is due any more")
         launch(isNew: false)
         see(any("empty-space"))
-        let prompts = try await backend.send("{ pendingRoutinePrompts { routineId } }")
-        XCTAssertEqual((prompts["pendingRoutinePrompts"] as? [Json])?.count, 0)
+        let prompts = try await backend.read(
+            "{ pendingRoutinePrompts { data { routineId } } }", "pendingRoutinePrompts")
+        XCTAssertEqual((prompts["data"] as? [Json])?.count, 0)
     }
 }

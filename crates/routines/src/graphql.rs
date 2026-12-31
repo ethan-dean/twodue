@@ -1,5 +1,7 @@
 use async_graphql::{Context, Enum, InputObject, Json, Object, Result, SimpleObject, Subscription};
-use foundation::graphql::{DateScalar, DateTimeScalar, TimeScalar, context_caller_pure};
+use foundation::graphql::{
+    DateScalar, DateTimeScalar, TimeScalar, context_caller_pure, context_edit_pure,
+};
 use foundation::hub::Hub;
 use futures::{Stream, StreamExt};
 use std::collections::BTreeMap;
@@ -138,6 +140,42 @@ pub struct RoutineAnalytics {
 }
 
 #[derive(SimpleObject)]
+pub struct VersionedRoutines {
+    version: i32,
+    data: Vec<Routine>,
+}
+
+#[derive(SimpleObject)]
+pub struct VersionedRoutineDetail {
+    version: i32,
+    data: RoutineDetail,
+}
+
+#[derive(SimpleObject)]
+pub struct VersionedRoutinePrompts {
+    version: i32,
+    data: Vec<PendingRoutinePrompt>,
+}
+
+#[derive(SimpleObject)]
+pub struct VersionedRoutineCompletion {
+    version: i32,
+    data: Option<RoutineCompletion>,
+}
+
+#[derive(SimpleObject)]
+pub struct VersionedRoutineAnalytics {
+    version: i32,
+    data: RoutineAnalytics,
+}
+
+#[derive(SimpleObject)]
+pub struct VersionedRoutineHistory {
+    version: i32,
+    data: Vec<RoutineHistory>,
+}
+
+#[derive(SimpleObject)]
 #[graphql(shareable)]
 pub struct MessageResult {
     message: String,
@@ -158,6 +196,7 @@ pub enum RoutineAction {
     ExecutionCompleted,
     ExecutionAbandoned,
     StepCompleted,
+    PromptDismissed,
 }
 
 #[derive(SimpleObject)]
@@ -170,6 +209,7 @@ pub struct RoutineEventData {
 pub struct RoutineEvent {
     #[graphql(name = "type")]
     kind: RoutineEventType,
+    version: i32,
     data: RoutineEventData,
     timestamp: DateTimeScalar,
 }
@@ -284,8 +324,9 @@ fn analytics_pure(analytics: Analytics) -> RoutineAnalytics {
 fn event_pure(event: model::RoutineEvent) -> RoutineEvent {
     RoutineEvent {
         kind: RoutineEventType::RoutineChanged,
+        version: event.version,
         data: RoutineEventData {
-            routine_id: Some(event.routine_id),
+            routine_id: event.routine_id,
             action: event.action.into(),
         },
         timestamp: DateTimeScalar(event.at),
@@ -304,40 +345,51 @@ fn service_pure<'context>(context: &Context<'context>) -> &'context RoutinesServ
 
 #[Object]
 impl Query {
-    async fn routines(&self, context: &Context<'_>) -> Result<Vec<Routine>> {
+    async fn routines(&self, context: &Context<'_>) -> Result<VersionedRoutines> {
         let routines = service_pure(context)
             .routines(context_caller_pure(context)?)
             .await?;
-        Ok(routines.into_iter().map(routine_pure).collect())
+        Ok(VersionedRoutines {
+            version: routines.version,
+            data: routines.data.into_iter().map(routine_pure).collect(),
+        })
     }
 
-    async fn routine(&self, context: &Context<'_>, id: i32) -> Result<RoutineDetail> {
-        Ok(detail_pure(
-            service_pure(context)
-                .routine(context_caller_pure(context)?, id)
-                .await?,
-        ))
+    async fn routine(&self, context: &Context<'_>, id: i32) -> Result<VersionedRoutineDetail> {
+        let detail = service_pure(context)
+            .routine(context_caller_pure(context)?, id)
+            .await?;
+        Ok(VersionedRoutineDetail {
+            version: detail.version,
+            data: detail_pure(detail.data),
+        })
     }
 
     async fn pending_routine_prompts(
         &self,
         context: &Context<'_>,
-    ) -> Result<Vec<PendingRoutinePrompt>> {
+    ) -> Result<VersionedRoutinePrompts> {
         let prompts = service_pure(context)
             .prompts(context_caller_pure(context)?)
             .await?;
-        Ok(prompts.into_iter().map(prompt_pure).collect())
+        Ok(VersionedRoutinePrompts {
+            version: prompts.version,
+            data: prompts.data.into_iter().map(prompt_pure).collect(),
+        })
     }
 
     async fn active_routine_execution(
         &self,
         context: &Context<'_>,
         routine_id: i32,
-    ) -> Result<Option<RoutineCompletion>> {
+    ) -> Result<VersionedRoutineCompletion> {
         let active = service_pure(context)
             .active(context_caller_pure(context)?, routine_id)
             .await?;
-        Ok(active.map(completion_pure))
+        Ok(VersionedRoutineCompletion {
+            version: active.version,
+            data: active.data.map(completion_pure),
+        })
     }
 
     async fn routine_analytics(
@@ -346,14 +398,16 @@ impl Query {
         routine_id: i32,
         start_date: DateScalar,
         end_date: DateScalar,
-    ) -> Result<RoutineAnalytics> {
+    ) -> Result<VersionedRoutineAnalytics> {
         let user_id = context_caller_pure(context)?;
         let range = range_pure(start_date.0, end_date.0)?;
-        Ok(analytics_pure(
-            service_pure(context)
-                .analytics(user_id, routine_id, range)
-                .await?,
-        ))
+        let analytics = service_pure(context)
+            .analytics(user_id, routine_id, range)
+            .await?;
+        Ok(VersionedRoutineAnalytics {
+            version: analytics.version,
+            data: analytics_pure(analytics.data),
+        })
     }
 
     async fn routine_history(
@@ -362,22 +416,30 @@ impl Query {
         routine_id: i32,
         start_date: DateScalar,
         end_date: DateScalar,
-    ) -> Result<Vec<RoutineHistory>> {
+    ) -> Result<VersionedRoutineHistory> {
         let user_id = context_caller_pure(context)?;
         let range = range_pure(start_date.0, end_date.0)?;
         let history = service_pure(context)
             .history(user_id, routine_id, range)
             .await?;
-        Ok(history.into_iter().map(history_pure).collect())
+        Ok(VersionedRoutineHistory {
+            version: history.version,
+            data: history.data.into_iter().map(history_pure).collect(),
+        })
     }
 }
 
 #[Object]
 impl Mutation {
-    async fn create_routine(&self, context: &Context<'_>, name: String) -> Result<Routine> {
+    async fn create_routine(
+        &self,
+        context: &Context<'_>,
+        version: i32,
+        name: String,
+    ) -> Result<Routine> {
         Ok(routine_pure(
             service_pure(context)
-                .create_routine(context_caller_pure(context)?, name)
+                .create_routine(context_edit_pure(context, version)?, name)
                 .await?,
         ))
     }
@@ -385,19 +447,25 @@ impl Mutation {
     async fn update_routine_name(
         &self,
         context: &Context<'_>,
+        version: i32,
         id: i32,
         name: String,
     ) -> Result<Routine> {
         Ok(routine_pure(
             service_pure(context)
-                .rename_routine(context_caller_pure(context)?, id, name)
+                .rename_routine(context_edit_pure(context, version)?, id, name)
                 .await?,
         ))
     }
 
-    async fn delete_routine(&self, context: &Context<'_>, id: i32) -> Result<MessageResult> {
+    async fn delete_routine(
+        &self,
+        context: &Context<'_>,
+        version: i32,
+        id: i32,
+    ) -> Result<MessageResult> {
         service_pure(context)
-            .delete_routine(context_caller_pure(context)?, id)
+            .delete_routine(context_edit_pure(context, version)?, id)
             .await?;
         Ok(message_pure(messages::ROUTINE_DELETED))
     }
@@ -405,26 +473,28 @@ impl Mutation {
     async fn create_routine_step(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
         text: String,
         notes: Option<String>,
         position: Option<i32>,
     ) -> Result<RoutineStep> {
-        let user_id = context_caller_pure(context)?;
-        let step = service_pure(context).create_step(user_id, routine_id, text, notes, position);
+        let edit = context_edit_pure(context, version)?;
+        let step = service_pure(context).create_step(edit, routine_id, text, notes, position);
         Ok(step_pure(step.await?))
     }
 
     async fn update_routine_step_text(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
         step_id: i32,
         text: String,
     ) -> Result<RoutineStep> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let step = service_pure(context)
-            .update_step_text(user_id, routine_id, step_id, text)
+            .update_step_text(edit, routine_id, step_id, text)
             .await?;
         Ok(step_pure(step))
     }
@@ -432,13 +502,14 @@ impl Mutation {
     async fn update_routine_step_notes(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
         step_id: i32,
         notes: Option<String>,
     ) -> Result<RoutineStep> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let step = service_pure(context)
-            .update_step_notes(user_id, routine_id, step_id, notes)
+            .update_step_notes(edit, routine_id, step_id, notes)
             .await?;
         Ok(step_pure(step))
     }
@@ -446,24 +517,25 @@ impl Mutation {
     async fn update_routine_step_position(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
         step_id: i32,
         position: i32,
     ) -> Result<RoutineStep> {
-        let user_id = context_caller_pure(context)?;
-        let step =
-            service_pure(context).update_step_position(user_id, routine_id, step_id, position);
+        let edit = context_edit_pure(context, version)?;
+        let step = service_pure(context).update_step_position(edit, routine_id, step_id, position);
         Ok(step_pure(step.await?))
     }
 
     async fn delete_routine_step(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
         step_id: i32,
     ) -> Result<MessageResult> {
         service_pure(context)
-            .delete_step(context_caller_pure(context)?, routine_id, step_id)
+            .delete_step(context_edit_pure(context, version)?, routine_id, step_id)
             .await?;
         Ok(message_pure(messages::STEP_DELETED))
     }
@@ -471,16 +543,17 @@ impl Mutation {
     async fn set_routine_schedules(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
         schedules: Option<Vec<RoutineScheduleInput>>,
     ) -> Result<Vec<RoutineSchedule>> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let entries = schedules.unwrap_or_default().into_iter();
         let entries = entries
             .map(|entry| (entry.day_of_week, entry.prompt_time.map(|time| time.0)))
             .collect();
         let schedules = service_pure(context)
-            .set_schedules(user_id, routine_id, entries)
+            .set_schedules(edit, routine_id, entries)
             .await?;
         Ok(schedules.into_iter().map(schedule_pure).collect())
     }
@@ -488,10 +561,11 @@ impl Mutation {
     async fn dismiss_routine_prompt(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
     ) -> Result<MessageResult> {
         service_pure(context)
-            .dismiss(context_caller_pure(context)?, routine_id)
+            .dismiss(context_edit_pure(context, version)?, routine_id)
             .await?;
         Ok(message_pure(messages::PROMPT_DISMISSED))
     }
@@ -499,14 +573,15 @@ impl Mutation {
     async fn quick_complete_routine(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
         completed_step_ids: Option<Vec<i32>>,
     ) -> Result<RoutineCompletion> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let chosen = completed_step_ids.unwrap_or_default();
         Ok(completion_pure(
             service_pure(context)
-                .quick_complete(user_id, routine_id, chosen)
+                .quick_complete(edit, routine_id, chosen)
                 .await?,
         ))
     }
@@ -514,11 +589,12 @@ impl Mutation {
     async fn start_routine(
         &self,
         context: &Context<'_>,
+        version: i32,
         routine_id: i32,
     ) -> Result<RoutineCompletion> {
         Ok(completion_pure(
             service_pure(context)
-                .start(context_caller_pure(context)?, routine_id)
+                .start(context_edit_pure(context, version)?, routine_id)
                 .await?,
         ))
     }
@@ -526,25 +602,27 @@ impl Mutation {
     async fn complete_routine_step(
         &self,
         context: &Context<'_>,
+        version: i32,
         completion_id: i32,
         step_id: i32,
         action: String,
     ) -> Result<RoutineStepCompletion> {
-        let user_id = context_caller_pure(context)?;
-        let result = service_pure(context).complete_step(user_id, completion_id, step_id, &action);
+        let edit = context_edit_pure(context, version)?;
+        let result = service_pure(context).complete_step(edit, completion_id, step_id, &action);
         Ok(step_result_pure(result.await?))
     }
 
     async fn finish_routine_execution(
         &self,
         context: &Context<'_>,
+        version: i32,
         completion_id: i32,
     ) -> Result<RoutineCompletion> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let status = ExecutionStatus::Completed;
         Ok(completion_pure(
             service_pure(context)
-                .end_execution(user_id, completion_id, status)
+                .end_execution(edit, completion_id, status)
                 .await?,
         ))
     }
@@ -552,13 +630,14 @@ impl Mutation {
     async fn abandon_routine_execution(
         &self,
         context: &Context<'_>,
+        version: i32,
         completion_id: i32,
     ) -> Result<RoutineCompletion> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let status = ExecutionStatus::Abandoned;
         Ok(completion_pure(
             service_pure(context)
-                .end_execution(user_id, completion_id, status)
+                .end_execution(edit, completion_id, status)
                 .await?,
         ))
     }

@@ -105,53 +105,54 @@ Done against the React app, before replacing anything.
 Sections 7 to 11, and the code in section 12, land together: the server refuses clients that send no version.
 
 ## 7. Contract
-- [ ] `docs/api/` describes versions, the read rules above and the refusal. A refusal uses the existing `CONFLICT` code and message.
-- [ ] Every edit of todos, lists and routines, including running a routine and dismissing a prompt, requires a version.
-- [ ] Every read of versioned data returns its version beside the data.
-- [ ] Every live event carries the version it belongs to.
-- [ ] The schemas, both apps' query lists and the router's list are updated. Old queries are removed from the router, as neither app has been released. If one has been by then, ask first.
+- [x] `docs/api/` describes versions, the read rules above and the refusal. A refusal uses the existing `CONFLICT` code and message.
+- [x] Every edit of todos, lists and routines, including running a routine and dismissing a prompt, requires a version.
+- [x] Every read of versioned data returns its version beside the data.
+- [x] Every live event carries the version it belongs to.
+- [x] The schemas, both apps' query lists and the router's list are updated. Old queries are removed from the router, as neither app has been released. If one has been by then, ask first.
 
 ## 8. Backend
-- [ ] Each service stores one version per account, added by a new migration that keeps existing data. An account starts at zero.
-- [ ] The version is checked and raised under the account's existing write lock, in the same transaction as the change.
-- [ ] Every accepted edit raises the version by exactly one, even if it changes nothing, and always sends an event. This includes ignored moves and dismissed prompts, which send none today.
-- [ ] A refused edit, for any reason, changes nothing and does not raise the version.
-- [ ] The daily rollover raises the version once and now sends an event. Otherwise, other devices would have their next change refused.
-- [ ] An import raises the version and sends its events, without needing a version from the client.
-- [ ] Data and version are read from one snapshot.
+- [x] Each service stores one version per account, added by a new migration that keeps existing data. An account starts at zero.
+- [x] The version is checked and raised under the account's existing write lock, in the same transaction as the change.
+- [x] Every accepted edit raises the version by exactly one, even if it changes nothing, and always sends an event. This includes ignored moves and dismissed prompts, which send none today.
+- [x] A refused edit, for any reason, changes nothing and does not raise the version.
+- [x] The daily rollover raises the version once and now sends an event. Otherwise, other devices would have their next change refused.
+- [x] An import raises the version and sends its events, without needing a version from the client.
+- [x] Data and version are read from one snapshot.
 
 ## 9. Simulation and end-to-end tests
-- [ ] Simulated clients follow the version rules, with several devices on one account, delays, lost answers and crashes.
-- [ ] The simulation checks that versions rise by exactly one, no accepted change is lost, no refused change is applied, and every device ends with the server's state.
-- [ ] End-to-end scenarios cover a refused old, equal and skipped version for each service, two devices writing at once, rollover, and import with a device open.
-- [ ] Existing scenarios that write at the same time for one account are updated to expect refusals.
-- [ ] The simulation passes on at least 3000 seeds, and both suites pass.
+- [x] Simulated clients follow the version rules, with several devices on one account, delays, lost answers and crashes.
+- [x] The simulation checks that versions rise by exactly one, no accepted change is lost, no refused change is applied, and every device ends with the server's state.
+- [x] End-to-end scenarios cover a refused old, equal and skipped version for each service, two devices writing at once, rollover, and import with a device open.
+- [x] Existing scenarios that write at the same time for one account are updated to expect refusals.
+- [x] The simulation passes on at least 3000 seeds, and both suites pass.
 
 ## 10. Web
-- [ ] Every edit sends its version, and every read follows the table above.
-- [ ] After a burst of changes is sent, the affected days, list or routine are read once to confirm the screen matches.
-- [ ] Events caused by this tab's own changes are recognised by version and cause no extra read.
-- [ ] A gap in event versions means something was missed, so everything loaded is read again. The same happens after reconnecting or returning to the tab.
-- [ ] A refused change is dropped with any changes waiting behind it, the server's state is shown, and the existing error banner says so.
-- [ ] After a lost connection, the change and any waiting behind it are undone and an error is shown. The next read then decides, so a change that did reach the server comes back.
-- [ ] The sync icon shows for half a second in the header, without moving anything.
-- [ ] The icon does not show for differences that are not mistakes: a new day, a changed timezone, or future instances of a recurring todo that only the server works out.
+- [x] Every edit sends its version, and every read follows the table above.
+- [x] After a burst of changes is sent, the affected days, list or routine are read once to confirm the screen matches.
+- [x] Events caused by this tab's own changes are recognised by version and cause no extra read.
+- [x] A gap in event versions means something was missed, so everything loaded is read again. The same happens after reconnecting or returning to the tab.
+- [x] A refused change is dropped with any changes waiting behind it, the server's state is shown, and the existing error banner says so.
+- [x] After a lost connection, the change and any waiting behind it are undone and an error is shown. The next read then decides, so a change that did reach the server comes back.
+- [x] The sync icon shows for half a second in the header, without moving anything.
+- [x] The icon does not show for differences that are not mistakes: a new day, a changed timezone, or future instances of a recurring todo that only the server works out.
 
 ## 11. Browser scenarios
-- [ ] Two tabs: a change in one appears in the other with no icon.
-- [ ] Two tabs changing at once: one change wins, the other is dropped with a message, and both end the same.
-- [ ] Many quick changes in a row all arrive, in order.
-- [ ] A forced mismatch shows the icon and corrects the screen. Normal use of every feature never shows it.
-- [ ] A lost answer and a lost connection both end with the screen matching the server.
+- [x] Two tabs: a change in one appears in the other with no icon.
+- [x] Two tabs changing at once: one change wins, the other is dropped with a message, and both end the same.
+- [x] Many quick changes in a row all arrive, in order.
+- [x] A forced mismatch shows the icon and corrects the screen. Normal use of every feature never shows it.
+- [x] A lost answer and a lost connection both end with the screen matching the server.
 
 ## 12. iPhone app
-- [ ] The app sends versions and follows the same rules for reads, events, refusals and the sync icon.
-- [ ] Saved data keeps its version. Data saved by an older build is discarded and read again.
-- [ ] Changes with no connection are still refused, as today.
-- [ ] A refused change also drops the changes waiting behind it.
-- [ ] The logic compiles here without warnings and works against the real local router. The screens and UI tests pass the checks available here.
-- [ ] UI tests cover a change from another device and a dropped change.
+- [x] The app sends versions and follows the same rules for reads, events, refusals and the sync icon.
+- [x] Saved data keeps its version. Data saved by an older build is discarded and read again.
+- [x] Changes with no connection are still refused, as today.
+- [x] A refused change also drops the changes waiting behind it.
+- [x] The logic compiles here without warnings and works against the real local router. The screens and UI tests pass the checks available here.
+- [x] UI tests cover a change from another device and a dropped change.
 - [ ] On the Mac: the app builds and every UI test passes.
+  - Not run: this machine has no Xcode. Run `mobile/test.sh` on the Mac.
 
 ## 13. Finish
 - [ ] The check command, simulation, both suites and the image builds pass.

@@ -21,6 +21,11 @@ type Todo {
   isVirtual: Boolean!
 }
 
+type VersionedTodos {
+  version: Int!
+  data: [Todo!]!
+}
+
 type MessageResult @shareable {
   message: String!
 }
@@ -31,32 +36,33 @@ enum TodoEventType {
 }
 
 type TodoEventData {
-  date: Date
+  dates: [Date!]!
 }
 
 type TodoEvent {
   type: TodoEventType!
+  version: Int!
   data: TodoEventData!
   timestamp: DateTime!
 }
 
 type Query {
-  todos(date: Date, startDate: Date, endDate: Date): [Todo!]!
+  todos(date: Date, startDate: Date, endDate: Date): VersionedTodos!
 }
 
 type Mutation {
-  createTodo(text: String!, assignedDate: Date!, position: Int): Todo!
-  updateTodoText(id: Int!, text: String!): Todo!
-  updateTodoPosition(id: Int!, position: Int!): Todo!
-  updateTodoAssignedDate(id: Int!, toDate: Date!): Todo!
-  completeTodo(id: Int!): Todo!
-  uncompleteTodo(id: Int!): Todo!
-  deleteTodo(id: Int!, deleteAllFuture: Boolean): MessageResult!
-  completeVirtualTodo(recurringTodoId: Int!, instanceDate: Date!): Todo!
-  updateVirtualTodoText(recurringTodoId: Int!, instanceDate: Date!, text: String!): Todo!
-  updateVirtualTodoPosition(recurringTodoId: Int!, instanceDate: Date!, position: Int!): Todo!
-  updateVirtualTodoAssignedDate(recurringTodoId: Int!, instanceDate: Date!, toDate: Date!): Todo!
-  deleteVirtualTodo(recurringTodoId: Int!, instanceDate: Date!, deleteAllFuture: Boolean): MessageResult!
+  createTodo(version: Int!, text: String!, assignedDate: Date!, position: Int): Todo!
+  updateTodoText(version: Int!, id: Int!, text: String!): Todo!
+  updateTodoPosition(version: Int!, id: Int!, position: Int!): Todo!
+  updateTodoAssignedDate(version: Int!, id: Int!, toDate: Date!): Todo!
+  completeTodo(version: Int!, id: Int!): Todo!
+  uncompleteTodo(version: Int!, id: Int!): Todo!
+  deleteTodo(version: Int!, id: Int!, deleteAllFuture: Boolean): MessageResult!
+  completeVirtualTodo(version: Int!, recurringTodoId: Int!, instanceDate: Date!): Todo!
+  updateVirtualTodoText(version: Int!, recurringTodoId: Int!, instanceDate: Date!, text: String!): Todo!
+  updateVirtualTodoPosition(version: Int!, recurringTodoId: Int!, instanceDate: Date!, position: Int!): Todo!
+  updateVirtualTodoAssignedDate(version: Int!, recurringTodoId: Int!, instanceDate: Date!, toDate: Date!): Todo!
+  deleteVirtualTodo(version: Int!, recurringTodoId: Int!, instanceDate: Date!, deleteAllFuture: Boolean): MessageResult!
 }
 
 type Subscription {

@@ -120,12 +120,10 @@ public final class Account {
 
     private func receive(_ event: LiveEvent) {
         guard isOpen else { return }
-        Task {
-            switch event {
-            case .todo(let event): await todos.receive(event)
-            case .list(let event): await lists.receive(event)
-            case .routine(let event): await routines.receive(event)
-            }
+        switch event {
+        case .todo(let event): todos.receive(event)
+        case .list(let event): lists.receive(event)
+        case .routine(let event): routines.receive(event)
         }
     }
 

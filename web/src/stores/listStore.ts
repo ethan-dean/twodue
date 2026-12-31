@@ -12,8 +12,8 @@ import {
   sortedPure,
 } from '../utils/ordering';
 import { Keys } from './keys';
-import type { Next } from './ledger';
-import { Store } from './store';
+import type { Next, Reading } from './ledger';
+import { readingPure, Store } from './store';
 
 export type Item = LaterListTodo & Keyed;
 
@@ -23,6 +23,18 @@ interface Lists {
 }
 
 const NONE: Item[] = [];
+const INDEX = 'lists';
+const LIST_PREFIX = 'list ';
+
+const listPartPure = (id: number): string => `${LIST_PREFIX}${id}`;
+
+const itemContentPure = ({ id, text, isCompleted }: Item): unknown[] => [id, text, isCompleted];
+
+const contentPure = (state: Lists, part: string): string => {
+  if (part === INDEX) return JSON.stringify(state.lists.map(list => [list.id, list.listName]));
+  const items = state.items.get(Number(part.slice(LIST_PREFIX.length))) ?? NONE;
+  return JSON.stringify(sortedPure(items).map(itemContentPure));
+};
 
 const orderedPure = (lists: LaterList[]): LaterList[] => byNamePure(lists, list => list.listName);
 
@@ -40,16 +52,19 @@ class ListStore extends Store<Lists> {
   private readonly savedIds = new Map<string, number>();
 
   constructor() {
-    super(() => ({ lists: [], items: new Map() }));
+    super(() => ({ lists: [], items: new Map() }), {
+      partsPure: ({ items }) => [INDEX, ...[...items.keys()].map(listPartPure)],
+      isSamePure: (before, after, part) => contentPure(before, part) === contentPure(after, part),
+    });
   }
 
   start(): void {
-    void this.load(() => this.readLists());
+    void this.load(() => this.read(this.listsReading()));
   }
 
   listen(): void {
     eventService.subscribe([EventType.LATER_LIST_CHANGED], message => this.receive(message));
-    eventService.onResume(() => void this.readAll());
+    eventService.onResume(() => this.ledger.readAgain());
   }
 
   override clear(): void {
@@ -61,11 +76,11 @@ class ListStore extends Store<Lists> {
   }
 
   lists(): LaterList[] {
-    return this.ledger.shown.read().lists;
+    return this.shown.read().lists;
   }
 
   items(id: number): Item[] {
-    return this.ledger.shown.read().items.get(id) ?? NONE;
+    return this.shown.read().items.get(id) ?? NONE;
   }
 
   select(id: number | null): void {
@@ -75,24 +90,19 @@ class ListStore extends Store<Lists> {
   }
 
   async prepare(id: number): Promise<void> {
-    if (this.preparing.has(id) || this.ledger.shown.read().items.has(id)) return;
+    if (this.preparing.has(id) || this.shown.read().items.has(id)) return;
     this.preparing.add(id);
-    const { fetch, apply } = this.reading(id);
-    await this.preload({
-      key: `prepare ${id}`,
-      fetch,
-      apply: (state: Lists, fetched: LaterListTodo[]) =>
-        state.items.has(id) ? state : apply(state, fetched),
-    });
+    await this.preload(this.reading(id));
     this.preparing.delete(id);
   }
 
   async create(listName: string): Promise<LaterList> {
     let created: LaterList | null = null;
     await this.request({
+      parts: [INDEX],
       apply: state => state,
-      send: async () => {
-        const list = await laterListApi.createList(listName);
+      send: async (_, version) => {
+        const list = await laterListApi.createList(version, listName);
         created = list;
         return state => ({ ...state, lists: orderedPure([...state.lists, list]) });
       },
@@ -102,23 +112,26 @@ class ListStore extends Store<Lists> {
 
   rename(id: number, listName: string): void {
     this.change({
+      parts: [INDEX],
       apply: state => ({
         ...state,
         lists: orderedPure(
           state.lists.map(list => (list.id === id ? { ...list, listName } : list))
         ),
       }),
-      send: () => laterListApi.updateListName(id, listName).then(() => state => state),
+      send: (_, version) =>
+        laterListApi.updateListName(version, id, listName).then(() => state => state),
     });
   }
 
   delete(id: number): void {
     this.change({
+      parts: [INDEX],
       apply: state => ({
         lists: state.lists.filter(list => list.id !== id),
         items: new Map([...state.items].filter(([listId]) => listId !== id)),
       }),
-      send: () => laterListApi.deleteList(id).then(() => state => state),
+      send: (_, version) => laterListApi.deleteList(version, id).then(() => state => state),
     });
   }
 
@@ -126,10 +139,11 @@ class ListStore extends Store<Lists> {
     const { key, number } = this.keys.next();
     const added = { id: -number, key, text, isCompleted: false, completedAt: null, position: 0 };
     return this.request({
+      parts: [listPartPure(listId)],
       apply: state =>
         itemsChangedPure(state, listId, items => numberedPure([...sortedPure(items), added])),
-      send: async () => {
-        const { id } = await laterListApi.createTodo(listId, text);
+      send: async (_, version) => {
+        const { id } = await laterListApi.createTodo(version, listId, text);
         this.keys.link(`item-${id}`, key);
         this.savedIds.set(key, id);
         return state =>
@@ -145,7 +159,7 @@ class ListStore extends Store<Lists> {
       listId,
       item,
       items => items.map(entry => (entry.key === item.key ? { ...entry, text } : entry)),
-      id => laterListApi.updateTodoText(listId, id, text)
+      (id, version) => laterListApi.updateTodoText(version, listId, id, text)
     );
   }
 
@@ -154,7 +168,7 @@ class ListStore extends Store<Lists> {
       listId,
       item,
       items => reorderedPure(items, entry => entry.key === item.key, index),
-      id => laterListApi.updateTodoPosition(listId, id, index)
+      (id, version) => laterListApi.updateTodoPosition(version, listId, id, index)
     );
   }
 
@@ -164,10 +178,10 @@ class ListStore extends Store<Lists> {
       listId,
       item,
       items => completionChangedPure(items, entry => entry.key === item.key, completedAt),
-      id =>
+      (id, version) =>
         isCompleted
-          ? laterListApi.completeTodo(listId, id)
-          : laterListApi.uncompleteTodo(listId, id)
+          ? laterListApi.completeTodo(version, listId, id)
+          : laterListApi.uncompleteTodo(version, listId, id)
     );
   }
 
@@ -176,36 +190,40 @@ class ListStore extends Store<Lists> {
       listId,
       item,
       items => removedPure(items, entry => entry.key === item.key),
-      id => laterListApi.deleteTodo(listId, id)
+      (id, version) => laterListApi.deleteTodo(version, listId, id)
     );
   }
 
-  protected async readAll(): Promise<void> {
-    await this.readLists();
-    await Promise.all([...this.ledger.shown.read().items.keys()].map(id => this.readItems(id)));
+  protected base(): string[] {
+    return [INDEX];
+  }
+
+  protected readings(parts: string[]): Reading<Lists>[] {
+    if (parts.includes(INDEX)) return [this.listsReading()];
+    return parts.map(part => this.reading(Number(part.slice(LIST_PREFIX.length))));
   }
 
   private edit(
     listId: number,
     item: Item,
     change: Next<Item[]>,
-    request: (id: number) => Promise<unknown>
+    request: (id: number, version: number) => Promise<unknown>
   ): void {
     this.change({
+      parts: [listPartPure(listId)],
       apply: state => itemsChangedPure(state, listId, change),
-      send: () => {
+      send: (_, version) => {
         const id = this.savedIds.get(item.key) ?? item.id;
-        return id > 0 ? request(id).then(() => state => state) : null;
+        return id > 0 ? request(id, version).then(() => state => state) : null;
       },
     });
   }
 
-  private readLists(): Promise<void> {
-    const apply = (state: Lists, lists: LaterList[]): Lists => ({
+  private listsReading(): Reading<Lists> {
+    return readingPure(INDEX, [INDEX], laterListApi.getAllLists, (state: Lists, lists) => ({
       lists,
       items: new Map([...state.items].filter(([id]) => lists.some(list => list.id === id))),
-    });
-    return this.read({ key: 'lists', fetch: laterListApi.getAllLists, apply });
+    }));
   }
 
   private readItems(id: number): Promise<void> {
@@ -215,20 +233,25 @@ class ListStore extends Store<Lists> {
     }));
   }
 
-  private reading(id: number) {
-    return {
-      key: `items ${id}`,
-      fetch: () => laterListApi.getTodosForList(id),
-      apply: (state: Lists, fetched: LaterListTodo[]): Lists => ({
+  private reading(id: number): Reading<Lists> {
+    const part = listPartPure(id);
+    return readingPure(
+      part,
+      [part],
+      () => laterListApi.getTodosForList(id),
+      (state, fetched) => ({
         ...state,
         items: new Map(state.items).set(id, this.keys.keyed(fetched, itemKeyPure)),
-      }),
-    };
+      })
+    );
   }
 
-  private receive({ data: { action, listId } }: EventMessage): void {
-    if (action !== 'TODOS_UPDATED') void this.readLists();
-    else if (listId && this.ledger.shown.read().items.has(listId)) void this.readItems(listId);
+  private receive({ version, data: { action, listId } }: EventMessage): void {
+    const isNamed = (part: string): boolean =>
+      part === INDEX
+        ? action !== 'TODOS_UPDATED'
+        : Boolean(listId) && part === listPartPure(listId!);
+    this.ledger.hear({ version, isNamed });
   }
 }
 

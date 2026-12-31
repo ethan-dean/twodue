@@ -21,12 +21,34 @@ var isUnderTest: Bool {
     #endif
 }
 
+private struct SilentSocket: Socket {
+    func send(_ text: String) async throws {}
+    func receive() async throws -> String {
+        let nothing = AsyncStream<Void> { _ in }
+        for await _ in nothing {}
+        throw CancellationError()
+    }
+    func close() {}
+}
+
+private struct SilentSockets: SocketTransport {
+    func open(_ url: URL, subprotocol: String) -> any Socket { SilentSocket() }
+}
+
+private func socketTransport() -> any SocketTransport {
+    #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        if environment["TWODUE_SILENT_SOCKETS"] != nil { return SilentSockets() }
+    #endif
+    return UrlSessionSockets()
+}
+
 @MainActor
 func openAppModel() -> AppModel {
     let ports = Ports(
         time: RealTimeSource(),
         http: UrlSessionHttp(),
-        sockets: UrlSessionSockets(),
+        sockets: socketTransport(),
         vault: KeychainVault(),
         records: FileRecords(folder: URL.applicationSupportDirectory.appending(path: "records")),
         preferences: StoredPreferences()

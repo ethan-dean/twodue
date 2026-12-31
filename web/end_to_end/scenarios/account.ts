@@ -2,7 +2,7 @@ import operationIds from '../../src/services/operations.json' with { type: 'json
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
-import { emailedLink, request, WEB_URL, type Scenario } from '../harness.ts';
+import { edit, emailedLink, request, WEB_URL, type Scenario } from '../harness.ts';
 
 const FIRST_PASSWORD = 'Passw0rd!';
 const SECOND_PASSWORD = 'Newpass1!';
@@ -124,7 +124,7 @@ const dataMove: Scenario = {
   name: 'account export and import',
   run: async world => {
     const account = await world.account();
-    await request('mutation { createLaterList(listName: "Films") { id } }', {}, account.token);
+    await edit(account.token, 'createLaterList', { listName: 'Films' });
     const page = await world.signedIn(account, '/settings');
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export' }).click();

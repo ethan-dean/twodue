@@ -1,9 +1,12 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use foundation::outbox::OutboxEvent;
 use foundation::timezones::parse_timezone_pure;
 use identity::import::Format;
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use crate::clients::device::{Account, Device, is_near_midnight_pure};
 use crate::clients::execute::execute;
 use crate::clients::generate::{Foreign, MISSING_ID, number_pure};
 use crate::clients::user::{Client, snapshot};
@@ -20,6 +23,7 @@ use crate::models::todos::{Target, TodosOperation};
 use crate::models::user::{Operation, Reply, UserState, changed_lines_pure};
 
 const PASSWORD: &str = "Passw0rd!";
+const DEVICE_ROUNDS: u32 = 3;
 const SETTLE_POLLS_MAX: u32 = 10_000;
 
 const START_DATES: [(i32, u32, u32); 12] = [
@@ -36,6 +40,11 @@ const START_DATES: [(i32, u32, u32); 12] = [
     (2026, 8, 31),
     (2027, 6, 15),
 ];
+
+#[derive(Deserialize)]
+struct EventVersion {
+    version: i32,
+}
 
 pub struct Summary {
     pub trace: u64,
@@ -85,35 +94,39 @@ fn first_foreign_pure(state: &UserState) -> Foreign {
     }
 }
 
+async fn change_todos(cluster: &Arc<Cluster>, user_id: i32, operation: TodosOperation) {
+    let versions = &cluster.databases.todos.committed().versions;
+    let version = versions.get(&user_id).copied().unwrap_or(0) + 1;
+    must(cluster, user_id, Operation::Todos(operation, version)).await;
+}
+
+async fn change_lists(cluster: &Arc<Cluster>, user_id: i32, operation: ListsOperation) {
+    let versions = &cluster.databases.lists.committed().versions;
+    let version = versions.get(&user_id).copied().unwrap_or(0) + 1;
+    must(cluster, user_id, Operation::Lists(operation, version)).await;
+}
+
+async fn change_routines(cluster: &Arc<Cluster>, user_id: i32, operation: RoutinesOperation) {
+    let versions = &cluster.databases.routines.committed().versions;
+    let version = versions.get(&user_id).copied().unwrap_or(0) + 1;
+    must(cluster, user_id, Operation::Routines(operation, version)).await;
+}
+
 async fn furnish(cluster: &Arc<Cluster>, user_id: i32) {
     let today = cluster.world.state().now.date_naive();
     let create = TodosOperation::Create("water plants every day".to_owned(), today, None);
-    must(cluster, user_id, Operation::Todos(create)).await;
+    change_todos(cluster, user_id, create).await;
     let name = "Private".to_owned();
-    must(
-        cluster,
-        user_id,
-        Operation::Lists(ListsOperation::CreateList(name.clone())),
-    )
-    .await;
-    must(
-        cluster,
-        user_id,
-        Operation::Routines(RoutinesOperation::Create(name.clone())),
-    )
-    .await;
+    change_lists(cluster, user_id, ListsOperation::CreateList(name.clone())).await;
+    change_routines(cluster, user_id, RoutinesOperation::Create(name.clone())).await;
     let lists = cluster.databases.lists.committed();
-    let list = lists
-        .lists
-        .values()
-        .find(|list| list.user_id == user_id)
-        .expect("it exists");
+    let list = lists.lists.values().find(|list| list.user_id == user_id);
     let list = Target {
-        id: list.id,
+        id: list.expect("it exists").id,
         is_foreign: false,
     };
     let create = ListsOperation::CreateItem(list, name.clone(), None);
-    must(cluster, user_id, Operation::Lists(create)).await;
+    change_lists(cluster, user_id, create).await;
     let routines = cluster.databases.routines.committed();
     let routine = routines
         .routines
@@ -124,13 +137,8 @@ async fn furnish(cluster: &Arc<Cluster>, user_id: i32) {
         is_foreign: false,
     };
     let create = RoutinesOperation::AddStep(routine, name, None, None);
-    must(cluster, user_id, Operation::Routines(create)).await;
-    must(
-        cluster,
-        user_id,
-        Operation::Routines(RoutinesOperation::Start(routine)),
-    )
-    .await;
+    change_routines(cluster, user_id, create).await;
+    change_routines(cluster, user_id, RoutinesOperation::Start(routine)).await;
 }
 
 async fn settle(cluster: &Arc<Cluster>) {
@@ -180,6 +188,30 @@ fn check_published(cluster: &Cluster) {
     }
 }
 
+fn check_history(history: &[OutboxEvent], versions: &BTreeMap<i32, i32>) {
+    let mut raised = BTreeMap::<i32, i32>::new();
+    for event in history {
+        let payload: EventVersion = serde_json::from_str(&event.payload).expect("it is readable");
+        let last = raised.entry(event.user_id).or_insert(0);
+        assert!(
+            payload.version == *last + 1,
+            "a version was skipped or reused"
+        );
+        *last = payload.version;
+    }
+    assert!(raised == *versions, "a stored version has no event");
+}
+
+fn check_versions(cluster: &Cluster) {
+    let databases = &cluster.databases;
+    let todos = databases.todos.history_from(0);
+    check_history(&todos, &databases.todos.committed().versions);
+    let lists = databases.lists.history_from(0);
+    check_history(&lists, &databases.lists.committed().versions);
+    let routines = databases.routines.history_from(0);
+    check_history(&routines, &databases.routines.committed().versions);
+}
+
 fn check_caches(cluster: &Cluster, may_be_cold: bool) {
     let identity = cluster.databases.identity.committed();
     for (user_id, user) in &identity.users {
@@ -210,19 +242,9 @@ async fn check_delivery(cluster: &Arc<Cluster>, user_ids: &[i32]) {
     for user_id in user_ids {
         let text = "last one".to_owned();
         let create = TodosOperation::Create(text.clone(), today, None);
-        must(cluster, *user_id, Operation::Todos(create)).await;
-        must(
-            cluster,
-            *user_id,
-            Operation::Lists(ListsOperation::CreateList(text.clone())),
-        )
-        .await;
-        must(
-            cluster,
-            *user_id,
-            Operation::Routines(RoutinesOperation::Create(text)),
-        )
-        .await;
+        change_todos(cluster, *user_id, create).await;
+        change_lists(cluster, *user_id, ListsOperation::CreateList(text.clone())).await;
+        change_routines(cluster, *user_id, RoutinesOperation::Create(text)).await;
     }
     cluster.world.sleep_for(TimeDelta::seconds(5)).await;
     let received = cluster
@@ -249,6 +271,9 @@ fn portable_pure(state: &UserState) -> UserState {
     let mut state = state.clone();
     state.account = Default::default();
     state.todos.rolled = None;
+    state.todos.version = 0;
+    state.lists.version = 0;
+    state.routines.version = 0;
     for series in &mut state.todos.series {
         series.id = Id::New;
     }
@@ -301,12 +326,33 @@ async fn check_round_trip(cluster: &Arc<Cluster>, email: &str, user_id: i32) {
     assert!(stats.warnings.is_empty(), "{:?}", stats.warnings);
     assert!(usize::try_from(stats.todos) == Ok(file.todos.len()));
     assert!(usize::try_from(stats.recurring) == Ok(file.recurring_todos.len()));
+    let imported = snapshot(cluster, &copy).1;
+    let has_todos = !file.todos.is_empty() || !file.recurring_todos.is_empty();
+    assert!(imported.todos.version == i32::from(has_todos));
+    assert!(imported.lists.version == i32::from(!imported.lists.sheets.is_empty()));
+    assert!(imported.routines.version == i32::from(!imported.routines.plans.is_empty()));
     let original = portable_pure(&snapshot(cluster, email).1);
-    let imported = portable_pure(&snapshot(cluster, &copy).1);
+    let imported = portable_pure(&imported);
     if original != imported {
         let changed = changed_lines_pure(&format!("{original:#?}"), &format!("{imported:#?}"));
         panic!("an exported file imports differently\n{changed}");
     }
+}
+
+async fn check_devices(cluster: &Arc<Cluster>, devices: &mut [Device], account: &Account) {
+    while is_near_midnight_pure(cluster.world.state().now) {
+        cluster.world.sleep_for(TimeDelta::minutes(5)).await;
+    }
+    for _ in 0..DEVICE_ROUNDS {
+        for device in &mut *devices {
+            device.catch_up().await;
+        }
+        cluster.world.sleep_for(TimeDelta::seconds(5)).await;
+    }
+    for device in devices {
+        device.check_current().await;
+    }
+    account.check_refused(cluster);
 }
 
 async fn story(cluster: Arc<Cluster>, mut random: Random) {
@@ -317,6 +363,22 @@ async fn story(cluster: Arc<Cluster>, mut random: Random) {
     furnish(&cluster, bystander_id).await;
     let (_, untouched) = snapshot(&cluster, bystander);
     let foreign = first_foreign_pure(&untouched);
+    let shared_id = register(&cluster, "shared@example.com").await;
+    let account = Account::default();
+    let device_count = u32::try_from(random.between(2, 3)).expect("devices are few");
+    let numbers = (0..device_count).flat_map(|number| {
+        [Place::Todos, Place::Lists, Place::Routines].map(|place| (place, number))
+    });
+    let steps = u32::try_from(random.between(10, 40)).expect("steps are few");
+    let devices: Vec<_> = numbers
+        .map(|key| {
+            let mut device = Device::new(&cluster, &account, random.fork(), shared_id, key);
+            async move {
+                device.live(steps).await;
+                device
+            }
+        })
+        .collect();
     cluster.world.state().rates = random_rates(&mut random);
     let users = random.below(3) + 1;
     let batches = u32::try_from(random.between(20, 80)).expect("batches are few");
@@ -328,11 +390,14 @@ async fn story(cluster: Arc<Cluster>, mut random: Random) {
             client
         }
     });
-    let clients = futures::future::join_all(clients.collect::<Vec<_>>()).await;
+    let clients = futures::future::join_all(clients.collect::<Vec<_>>());
+    let devices = futures::future::join_all(devices);
+    let (clients, mut devices) = futures::future::join(clients, devices).await;
     settle(&cluster).await;
     check_published(&cluster);
     check_caches(&cluster, false);
     clients.iter().for_each(Client::check_unchanged);
+    check_devices(&cluster, &mut devices, &account).await;
     assert!(
         snapshot(&cluster, bystander).1 == untouched,
         "the bystander's data changed"
@@ -345,6 +410,7 @@ async fn story(cluster: Arc<Cluster>, mut random: Random) {
     let mut user_ids: Vec<i32> = clients.iter().filter_map(|client| client.user_id).collect();
     user_ids.push(bystander_id);
     check_delivery(&cluster, &user_ids).await;
+    check_versions(&cluster);
     cluster.crash_all();
     cluster.world.finish();
 }

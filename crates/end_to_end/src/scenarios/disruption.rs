@@ -100,7 +100,7 @@ pub async fn broker_restarts(api: Arc<Api>) {
         .await
         .expect("the broker starts");
     events
-        .expect(&[("TODOS_CHANGED", json!({ "date": session.day_pure(4) }))])
+        .expect(&[("TODOS_CHANGED", json!({ "dates": [session.day_pure(4)] }))])
         .await;
     let zone = chrono_tz::Pacific::Kiritimati;
     let today = now().with_timezone(&zone).date_naive().to_string();

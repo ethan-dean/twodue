@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
-import { request, textsBecome, type Account, type Scenario, type World } from '../harness.ts';
+import { edit, textsBecome, type Account, type Scenario, type World } from '../harness.ts';
 import { add, column, item, texts, TODAY } from './todos.ts';
 
 const CURSOR = 3;
@@ -52,25 +52,11 @@ const todoTyping: Scenario = {
 
 const prepared = async (world: World, account: Account): Promise<void> => {
   const { token } = account;
-  const list = await request<{ createLaterList: { id: number } }>(
-    'mutation { createLaterList(listName: "Films") { id } }',
-    {},
-    token
-  );
-  const routine = await request<{ createRoutine: { id: number } }>(
-    'mutation { createRoutine(name: "Morning") { id } }',
-    {},
-    token
-  );
-  const addItem = `mutation ($id: Int!, $text: String!) {
-    createLaterListTodo(listId: $id, text: $text) { id }
-  }`;
-  const addStep = `mutation ($id: Int!, $text: String!) {
-    createRoutineStep(routineId: $id, text: $text) { id }
-  }`;
+  const list = await edit(token, 'createLaterList', { listName: 'Films' });
+  const routine = await edit(token, 'createRoutine', { name: 'Morning' });
   for (const text of ['Heat', 'Alien']) {
-    await request(addItem, { id: list.createLaterList.id, text }, token);
-    await request(addStep, { id: routine.createRoutine.id, text }, token);
+    await edit(token, 'createLaterListTodo', { listId: list.id, text });
+    await edit(token, 'createRoutineStep', { routineId: routine.id, text });
   }
   assert.equal(world.errors.length, 0);
 };

@@ -4,6 +4,7 @@ import Observation
 @MainActor @Observable
 public final class Notices {
     public private(set) var message: String?
+    public fileprivate(set) var isSyncShown = false
 
     public func show(_ message: String) {
         precondition(!message.isEmpty)
@@ -15,6 +16,13 @@ public final class Notices {
     }
 }
 
+struct SavedBook<Book: Codable>: Codable {
+    let versions: Versions
+    let book: Book
+}
+
+private let syncShownSeconds = 0.5
+
 @MainActor
 final class Workspace {
     let api: ApiClient
@@ -23,6 +31,7 @@ final class Workspace {
     private let records: any RecordStore
     private var isOpen = true
     private var lastUnsavedId: RecordId = 0
+    private var syncsShown: Int32 = 0
     var onChangeRefused: @MainActor () -> Void = {}
 
     init(api: ApiClient, notices: Notices, time: any TimeSource, records: any RecordStore) {
@@ -34,6 +43,16 @@ final class Workspace {
 
     func close() {
         isOpen = false
+    }
+
+    func showSync() {
+        syncsShown += 1
+        let number = syncsShown
+        notices.isSyncShown = true
+        Task {
+            try? await time.sleep(seconds: syncShownSeconds)
+            if syncsShown == number { notices.isSyncShown = false }
+        }
     }
 
     func nextUnsavedId() -> RecordId {
@@ -52,10 +71,7 @@ final class Workspace {
     }
 
     @discardableResult
-    func attempt(
-        orElse recover: @MainActor () async -> Void = {},
-        _ action: @MainActor () async throws -> Void
-    ) async -> Bool {
+    func attempt(_ action: @MainActor () async throws -> Void) async -> Bool {
         guard api.reachability.isOnline else {
             notices.show("You are offline. Changes can be made once you are connected again.")
             onChangeRefused()
@@ -67,7 +83,6 @@ final class Workspace {
         } catch {
             guard isOpen else { return false }
             notices.show(failureMessagePure(error))
-            await recover()
             return false
         }
     }

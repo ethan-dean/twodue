@@ -88,15 +88,15 @@ type Query @join__type(graph: IDENTITY) @join__type(graph: LISTS) @join__type(gr
   currentDate: Date! @join__field(graph: IDENTITY)
   timezones: [String!]! @join__field(graph: IDENTITY)
   exportData: JSON! @join__field(graph: IDENTITY)
-  laterLists: [LaterList!]! @join__field(graph: LISTS)
-  laterListTodos(listId: Int!): [LaterListTodo!]! @join__field(graph: LISTS)
-  routines: [Routine!]! @join__field(graph: ROUTINES)
-  routine(id: Int!): RoutineDetail! @join__field(graph: ROUTINES)
-  pendingRoutinePrompts: [PendingRoutinePrompt!]! @join__field(graph: ROUTINES)
-  activeRoutineExecution(routineId: Int!): RoutineCompletion @join__field(graph: ROUTINES)
-  routineAnalytics(routineId: Int!, startDate: Date!, endDate: Date!): RoutineAnalytics! @join__field(graph: ROUTINES)
-  routineHistory(routineId: Int!, startDate: Date!, endDate: Date!): [RoutineHistory!]! @join__field(graph: ROUTINES)
-  todos(date: Date, startDate: Date, endDate: Date): [Todo!]! @join__field(graph: TODOS)
+  laterLists: VersionedLaterLists! @join__field(graph: LISTS)
+  laterListTodos(listId: Int!): VersionedLaterListTodos! @join__field(graph: LISTS)
+  routines: VersionedRoutines! @join__field(graph: ROUTINES)
+  routine(id: Int!): VersionedRoutineDetail! @join__field(graph: ROUTINES)
+  pendingRoutinePrompts: VersionedRoutinePrompts! @join__field(graph: ROUTINES)
+  activeRoutineExecution(routineId: Int!): VersionedRoutineCompletion! @join__field(graph: ROUTINES)
+  routineAnalytics(routineId: Int!, startDate: Date!, endDate: Date!): VersionedRoutineAnalytics! @join__field(graph: ROUTINES)
+  routineHistory(routineId: Int!, startDate: Date!, endDate: Date!): VersionedRoutineHistory! @join__field(graph: ROUTINES)
+  todos(date: Date, startDate: Date, endDate: Date): VersionedTodos! @join__field(graph: TODOS)
 }
 
 type Mutation @join__type(graph: IDENTITY) @join__type(graph: LISTS) @join__type(graph: ROUTINES) @join__type(graph: TODOS) {
@@ -108,42 +108,42 @@ type Mutation @join__type(graph: IDENTITY) @join__type(graph: LISTS) @join__type
   updateTimezone(timezone: String!): User! @join__field(graph: IDENTITY)
   updateAccentColor(accentColor: String): User! @join__field(graph: IDENTITY)
   importData(format: ImportFormat!, data: JSON!): ImportResult! @join__field(graph: IDENTITY)
-  createLaterList(listName: String!): LaterList! @join__field(graph: LISTS)
-  updateLaterListName(id: Int!, listName: String!): LaterList! @join__field(graph: LISTS)
-  deleteLaterList(id: Int!): MessageResult! @join__field(graph: LISTS)
-  createLaterListTodo(listId: Int!, text: String!, position: Int): LaterListTodo! @join__field(graph: LISTS)
-  updateLaterListTodoText(listId: Int!, id: Int!, text: String!): LaterListTodo! @join__field(graph: LISTS)
-  updateLaterListTodoPosition(listId: Int!, id: Int!, position: Int!): LaterListTodo! @join__field(graph: LISTS)
-  completeLaterListTodo(listId: Int!, id: Int!): LaterListTodo! @join__field(graph: LISTS)
-  uncompleteLaterListTodo(listId: Int!, id: Int!): LaterListTodo! @join__field(graph: LISTS)
-  deleteLaterListTodo(listId: Int!, id: Int!): MessageResult! @join__field(graph: LISTS)
-  createRoutine(name: String!): Routine! @join__field(graph: ROUTINES)
-  updateRoutineName(id: Int!, name: String!): Routine! @join__field(graph: ROUTINES)
-  deleteRoutine(id: Int!): MessageResult! @join__field(graph: ROUTINES)
-  createRoutineStep(routineId: Int!, text: String!, notes: String, position: Int): RoutineStep! @join__field(graph: ROUTINES)
-  updateRoutineStepText(routineId: Int!, stepId: Int!, text: String!): RoutineStep! @join__field(graph: ROUTINES)
-  updateRoutineStepNotes(routineId: Int!, stepId: Int!, notes: String): RoutineStep! @join__field(graph: ROUTINES)
-  updateRoutineStepPosition(routineId: Int!, stepId: Int!, position: Int!): RoutineStep! @join__field(graph: ROUTINES)
-  deleteRoutineStep(routineId: Int!, stepId: Int!): MessageResult! @join__field(graph: ROUTINES)
-  setRoutineSchedules(routineId: Int!, schedules: [RoutineScheduleInput!]): [RoutineSchedule!]! @join__field(graph: ROUTINES)
-  dismissRoutinePrompt(routineId: Int!): MessageResult! @join__field(graph: ROUTINES)
-  quickCompleteRoutine(routineId: Int!, completedStepIds: [Int!]): RoutineCompletion! @join__field(graph: ROUTINES)
-  startRoutine(routineId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
-  completeRoutineStep(completionId: Int!, stepId: Int!, action: String!): RoutineStepCompletion! @join__field(graph: ROUTINES)
-  finishRoutineExecution(completionId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
-  abandonRoutineExecution(completionId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
-  createTodo(text: String!, assignedDate: Date!, position: Int): Todo! @join__field(graph: TODOS)
-  updateTodoText(id: Int!, text: String!): Todo! @join__field(graph: TODOS)
-  updateTodoPosition(id: Int!, position: Int!): Todo! @join__field(graph: TODOS)
-  updateTodoAssignedDate(id: Int!, toDate: Date!): Todo! @join__field(graph: TODOS)
-  completeTodo(id: Int!): Todo! @join__field(graph: TODOS)
-  uncompleteTodo(id: Int!): Todo! @join__field(graph: TODOS)
-  deleteTodo(id: Int!, deleteAllFuture: Boolean): MessageResult! @join__field(graph: TODOS)
-  completeVirtualTodo(recurringTodoId: Int!, instanceDate: Date!): Todo! @join__field(graph: TODOS)
-  updateVirtualTodoText(recurringTodoId: Int!, instanceDate: Date!, text: String!): Todo! @join__field(graph: TODOS)
-  updateVirtualTodoPosition(recurringTodoId: Int!, instanceDate: Date!, position: Int!): Todo! @join__field(graph: TODOS)
-  updateVirtualTodoAssignedDate(recurringTodoId: Int!, instanceDate: Date!, toDate: Date!): Todo! @join__field(graph: TODOS)
-  deleteVirtualTodo(recurringTodoId: Int!, instanceDate: Date!, deleteAllFuture: Boolean): MessageResult! @join__field(graph: TODOS)
+  createLaterList(version: Int!, listName: String!): LaterList! @join__field(graph: LISTS)
+  updateLaterListName(version: Int!, id: Int!, listName: String!): LaterList! @join__field(graph: LISTS)
+  deleteLaterList(version: Int!, id: Int!): MessageResult! @join__field(graph: LISTS)
+  createLaterListTodo(version: Int!, listId: Int!, text: String!, position: Int): LaterListTodo! @join__field(graph: LISTS)
+  updateLaterListTodoText(version: Int!, listId: Int!, id: Int!, text: String!): LaterListTodo! @join__field(graph: LISTS)
+  updateLaterListTodoPosition(version: Int!, listId: Int!, id: Int!, position: Int!): LaterListTodo! @join__field(graph: LISTS)
+  completeLaterListTodo(version: Int!, listId: Int!, id: Int!): LaterListTodo! @join__field(graph: LISTS)
+  uncompleteLaterListTodo(version: Int!, listId: Int!, id: Int!): LaterListTodo! @join__field(graph: LISTS)
+  deleteLaterListTodo(version: Int!, listId: Int!, id: Int!): MessageResult! @join__field(graph: LISTS)
+  createRoutine(version: Int!, name: String!): Routine! @join__field(graph: ROUTINES)
+  updateRoutineName(version: Int!, id: Int!, name: String!): Routine! @join__field(graph: ROUTINES)
+  deleteRoutine(version: Int!, id: Int!): MessageResult! @join__field(graph: ROUTINES)
+  createRoutineStep(version: Int!, routineId: Int!, text: String!, notes: String, position: Int): RoutineStep! @join__field(graph: ROUTINES)
+  updateRoutineStepText(version: Int!, routineId: Int!, stepId: Int!, text: String!): RoutineStep! @join__field(graph: ROUTINES)
+  updateRoutineStepNotes(version: Int!, routineId: Int!, stepId: Int!, notes: String): RoutineStep! @join__field(graph: ROUTINES)
+  updateRoutineStepPosition(version: Int!, routineId: Int!, stepId: Int!, position: Int!): RoutineStep! @join__field(graph: ROUTINES)
+  deleteRoutineStep(version: Int!, routineId: Int!, stepId: Int!): MessageResult! @join__field(graph: ROUTINES)
+  setRoutineSchedules(version: Int!, routineId: Int!, schedules: [RoutineScheduleInput!]): [RoutineSchedule!]! @join__field(graph: ROUTINES)
+  dismissRoutinePrompt(version: Int!, routineId: Int!): MessageResult! @join__field(graph: ROUTINES)
+  quickCompleteRoutine(version: Int!, routineId: Int!, completedStepIds: [Int!]): RoutineCompletion! @join__field(graph: ROUTINES)
+  startRoutine(version: Int!, routineId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
+  completeRoutineStep(version: Int!, completionId: Int!, stepId: Int!, action: String!): RoutineStepCompletion! @join__field(graph: ROUTINES)
+  finishRoutineExecution(version: Int!, completionId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
+  abandonRoutineExecution(version: Int!, completionId: Int!): RoutineCompletion! @join__field(graph: ROUTINES)
+  createTodo(version: Int!, text: String!, assignedDate: Date!, position: Int): Todo! @join__field(graph: TODOS)
+  updateTodoText(version: Int!, id: Int!, text: String!): Todo! @join__field(graph: TODOS)
+  updateTodoPosition(version: Int!, id: Int!, position: Int!): Todo! @join__field(graph: TODOS)
+  updateTodoAssignedDate(version: Int!, id: Int!, toDate: Date!): Todo! @join__field(graph: TODOS)
+  completeTodo(version: Int!, id: Int!): Todo! @join__field(graph: TODOS)
+  uncompleteTodo(version: Int!, id: Int!): Todo! @join__field(graph: TODOS)
+  deleteTodo(version: Int!, id: Int!, deleteAllFuture: Boolean): MessageResult! @join__field(graph: TODOS)
+  completeVirtualTodo(version: Int!, recurringTodoId: Int!, instanceDate: Date!): Todo! @join__field(graph: TODOS)
+  updateVirtualTodoText(version: Int!, recurringTodoId: Int!, instanceDate: Date!, text: String!): Todo! @join__field(graph: TODOS)
+  updateVirtualTodoPosition(version: Int!, recurringTodoId: Int!, instanceDate: Date!, position: Int!): Todo! @join__field(graph: TODOS)
+  updateVirtualTodoAssignedDate(version: Int!, recurringTodoId: Int!, instanceDate: Date!, toDate: Date!): Todo! @join__field(graph: TODOS)
+  deleteVirtualTodo(version: Int!, recurringTodoId: Int!, instanceDate: Date!, deleteAllFuture: Boolean): MessageResult! @join__field(graph: TODOS)
 }
 
 type LaterList @join__type(graph: LISTS) {
@@ -159,6 +159,16 @@ type LaterListTodo @join__type(graph: LISTS) {
   position: Int!
 }
 
+type VersionedLaterLists @join__type(graph: LISTS) {
+  version: Int!
+  data: [LaterList!]!
+}
+
+type VersionedLaterListTodos @join__type(graph: LISTS) {
+  version: Int!
+  data: [LaterListTodo!]!
+}
+
 type LaterListEventData @join__type(graph: LISTS) {
   listId: Int
   action: LaterListAction!
@@ -166,6 +176,7 @@ type LaterListEventData @join__type(graph: LISTS) {
 
 type LaterListEvent @join__type(graph: LISTS) {
   type: LaterListEventType!
+  version: Int!
   data: LaterListEventData!
   timestamp: DateTime!
 }
@@ -264,6 +275,36 @@ type RoutineAnalytics @join__type(graph: ROUTINES) {
   stepAnalytics: [RoutineStepAnalytics!]!
 }
 
+type VersionedRoutines @join__type(graph: ROUTINES) {
+  version: Int!
+  data: [Routine!]!
+}
+
+type VersionedRoutineDetail @join__type(graph: ROUTINES) {
+  version: Int!
+  data: RoutineDetail!
+}
+
+type VersionedRoutinePrompts @join__type(graph: ROUTINES) {
+  version: Int!
+  data: [PendingRoutinePrompt!]!
+}
+
+type VersionedRoutineCompletion @join__type(graph: ROUTINES) {
+  version: Int!
+  data: RoutineCompletion
+}
+
+type VersionedRoutineAnalytics @join__type(graph: ROUTINES) {
+  version: Int!
+  data: RoutineAnalytics!
+}
+
+type VersionedRoutineHistory @join__type(graph: ROUTINES) {
+  version: Int!
+  data: [RoutineHistory!]!
+}
+
 type RoutineEventData @join__type(graph: ROUTINES) {
   routineId: Int
   action: RoutineAction!
@@ -271,6 +312,7 @@ type RoutineEventData @join__type(graph: ROUTINES) {
 
 type RoutineEvent @join__type(graph: ROUTINES) {
   type: RoutineEventType!
+  version: Int!
   data: RoutineEventData!
   timestamp: DateTime!
 }
@@ -288,12 +330,18 @@ type Todo @join__type(graph: TODOS) {
   isVirtual: Boolean!
 }
 
+type VersionedTodos @join__type(graph: TODOS) {
+  version: Int!
+  data: [Todo!]!
+}
+
 type TodoEventData @join__type(graph: TODOS) {
-  date: Date
+  dates: [Date!]!
 }
 
 type TodoEvent @join__type(graph: TODOS) {
   type: TodoEventType!
+  version: Int!
   data: TodoEventData!
   timestamp: DateTime!
 }
@@ -338,6 +386,7 @@ enum RoutineAction @join__type(graph: ROUTINES) {
   EXECUTION_COMPLETED @join__enumValue(graph: ROUTINES)
   EXECUTION_ABANDONED @join__enumValue(graph: ROUTINES)
   STEP_COMPLETED @join__enumValue(graph: ROUTINES)
+  PROMPT_DISMISSED @join__enumValue(graph: ROUTINES)
 }
 
 enum TodoEventType @join__type(graph: TODOS) {

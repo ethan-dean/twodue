@@ -9,6 +9,7 @@ const ACTION_TIMEOUT_MS = 10_000;
 const EMAIL_ATTEMPTS_MAX = 50;
 const EMAIL_DELAY_MS = 200;
 const SETTLED_MS = 200;
+export const SYNC_ICON_ERROR = 'the sync icon was shown';
 const PASSWORD = 'Passw0rd!';
 const DESKTOP = { width: 1300, height: 900 };
 
@@ -30,7 +31,15 @@ export interface Scenario {
   run: (world: World) => Promise<void>;
 }
 
-const delay = (duration_ms: number): Promise<void> =>
+const reportSyncIcon = (message: string): void => {
+  const isIcon = (node: Node): boolean =>
+    node instanceof Element && node.classList.contains('sync-icon');
+  new MutationObserver(changes => {
+    if (changes.some(change => [...change.addedNodes].some(isIcon))) console.error(message);
+  }).observe(document, { childList: true, subtree: true });
+};
+
+export const delay = (duration_ms: number): Promise<void> =>
   new Promise(resolve => setTimeout(resolve, duration_ms));
 
 const linkPure = (html: string, path: string): string | undefined =>
@@ -73,6 +82,7 @@ export class World {
     page.on('console', message => {
       if (message.type() === 'error') this.errors.push(message.text());
     });
+    await page.addInitScript(reportSyncIcon, SYNC_ICON_ERROR);
     this.pages.push(page);
     this.watchTraffic(page);
     return page;
@@ -182,6 +192,29 @@ export const request = async <T>(
   const result = await response.json();
   assert.equal(result.errors, undefined, JSON.stringify(result.errors));
   return result.data;
+};
+
+const versionQueryPure = (mutation: string): string => {
+  if (mutation.includes('LaterList')) return '{ area: laterLists { version } }';
+  if (mutation.includes('Routine')) return '{ area: routines { version } }';
+  return '{ area: todos(startDate: "2000-01-01", endDate: "2000-01-01") { version } }';
+};
+
+export const edit = async (
+  token: string,
+  mutation: string,
+  values: Record<string, string | number | boolean>,
+  selection = 'id'
+): Promise<{ id: number }> => {
+  const { area } = await request<{ area: { version: number } }>(
+    versionQueryPure(mutation),
+    {},
+    token
+  );
+  const named = Object.entries({ version: area.version + 1, ...values });
+  const list = named.map(([name, value]) => `${name}: ${JSON.stringify(value)}`).join(', ');
+  const query = `mutation { result: ${mutation}(${list}) { ${selection} } }`;
+  return (await request<{ result: { id: number } }>(query, {}, token)).result;
 };
 
 export const textsBecome = async (locator: Locator, expected: string[]): Promise<void> => {

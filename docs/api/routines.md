@@ -1,7 +1,7 @@
 # routines
 
 ## Operations
-All events are `ROUTINE_CHANGED` with the action shown and the routine id.
+All events are `ROUTINE_CHANGED` with the action shown and the routine id. An import sends one `ROUTINE_CREATED` without an id.
 
 | REST | GraphQL | Action | Errors |
 |---|---|---|---|
@@ -17,9 +17,9 @@ All events are `ROUTINE_CHANGED` with the action shown and the routine id.
 | `DELETE /api/routines/{routineId}/steps/{stepId}` | `deleteRoutineStep` | `ROUTINE_UPDATED` | R, S |
 | `PUT /api/routines/{routineId}/schedules` | `setRoutineSchedules` | `ROUTINE_UPDATED` | R |
 | `GET /api/routines/prompts/pending` | `pendingRoutinePrompts` | | |
-| `POST /api/routines/prompts/{routineId}/dismiss` | `dismissRoutinePrompt` | none | R |
+| `POST /api/routines/prompts/{routineId}/dismiss` | `dismissRoutinePrompt` | `PROMPT_DISMISSED` | R |
 | `POST /api/routines/{routineId}/quick-complete` | `quickCompleteRoutine` | `EXECUTION_COMPLETED` | R, `Routine already completed today` |
-| `POST /api/routines/{routineId}/start` | `startRoutine` | `EXECUTION_STARTED`, none if already active | R |
+| `POST /api/routines/{routineId}/start` | `startRoutine` | `EXECUTION_STARTED`, also if already active | R |
 | `GET /api/routines/{routineId}/active` | `activeRoutineExecution` | | R |
 | `POST /api/routines/executions/{completionId}/steps/{stepId}` | `completeRoutineStep` | `STEP_COMPLETED` | E, `Cannot modify a finished routine execution`, `Step completion not found`, `Invalid action. Use 'complete' or 'skip'` |
 | `POST /api/routines/executions/{completionId}/finish` | `finishRoutineExecution` | `EXECUTION_COMPLETED` | E, `Routine is already finished` |
@@ -38,7 +38,7 @@ R: `Routine not found`, `Unauthorized access to routine`. S: `Step not found`, `
 - Create, delete and reorder leave step positions numbered 1 to n.
 - `dayOfWeek` is 0 (Sunday) to 6. Setting schedules replaces all; null or empty clears.
 - Pending prompts: routines scheduled today with a `promptTime`, not dismissed today, not completed today. The client decides when the time has come.
-- Dismissing twice is a no-op.
+- Dismissing twice changes nothing the second time.
 - `startRoutine` returns the active execution if one exists, even from an earlier day. Otherwise it creates one with every step `PENDING`.
 - `action` is `complete` or `skip`, case insensitive.
 - Finish and abandon both set `completedAt`. Pending steps stay pending.

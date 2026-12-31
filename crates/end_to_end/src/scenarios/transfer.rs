@@ -95,7 +95,8 @@ pub async fn todue_round_trip(api: Arc<Api>) {
         },
     });
     assert!(reply == expected, "{reply}");
-    events.stays_quiet().await;
+    let changed = ("RECURRING_CHANGED", json!({ "dates": [] }));
+    events.expect(&[changed]).await;
     let export = session.ok("exportData", json!({})).await;
     assert!(
         without_ids_pure(&export) == without_ids_pure(&file),

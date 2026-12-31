@@ -1,48 +1,58 @@
 import { request } from './api';
-import type { LaterList, LaterListTodo } from '../types';
+import type { Versioned, LaterList, LaterListTodo } from '../types';
 
 export const laterListApi = {
-  getAllLists(): Promise<LaterList[]> {
+  getAllLists(): Promise<Versioned<LaterList[]>> {
     return request('laterLists');
   },
 
-  createList(listName: string): Promise<LaterList> {
-    return request('createLaterList', { listName });
+  createList(version: number, listName: string): Promise<LaterList> {
+    return request('createLaterList', { version, listName });
   },
 
-  updateListName(id: number, listName: string): Promise<LaterList> {
-    return request('updateLaterListName', { id, listName });
+  updateListName(version: number, id: number, listName: string): Promise<LaterList> {
+    return request('updateLaterListName', { version, id, listName });
   },
 
-  deleteList(id: number): Promise<{ message: string }> {
-    return request('deleteLaterList', { id });
+  deleteList(version: number, id: number): Promise<{ message: string }> {
+    return request('deleteLaterList', { version, id });
   },
 
-  getTodosForList(listId: number): Promise<LaterListTodo[]> {
+  getTodosForList(listId: number): Promise<Versioned<LaterListTodo[]>> {
     return request('laterListTodos', { listId });
   },
 
-  createTodo(listId: number, text: string): Promise<LaterListTodo> {
-    return request('createLaterListTodo', { listId, text });
+  createTodo(version: number, listId: number, text: string): Promise<LaterListTodo> {
+    return request('createLaterListTodo', { version, listId, text });
   },
 
-  updateTodoText(listId: number, id: number, text: string): Promise<LaterListTodo> {
-    return request('updateLaterListTodoText', { listId, id, text });
+  updateTodoText(
+    version: number,
+    listId: number,
+    id: number,
+    text: string
+  ): Promise<LaterListTodo> {
+    return request('updateLaterListTodoText', { version, listId, id, text });
   },
 
-  updateTodoPosition(listId: number, id: number, position: number): Promise<LaterListTodo> {
-    return request('updateLaterListTodoPosition', { listId, id, position });
+  updateTodoPosition(
+    version: number,
+    listId: number,
+    id: number,
+    position: number
+  ): Promise<LaterListTodo> {
+    return request('updateLaterListTodoPosition', { version, listId, id, position });
   },
 
-  completeTodo(listId: number, id: number): Promise<LaterListTodo> {
-    return request('completeLaterListTodo', { listId, id });
+  completeTodo(version: number, listId: number, id: number): Promise<LaterListTodo> {
+    return request('completeLaterListTodo', { version, listId, id });
   },
 
-  uncompleteTodo(listId: number, id: number): Promise<LaterListTodo> {
-    return request('uncompleteLaterListTodo', { listId, id });
+  uncompleteTodo(version: number, listId: number, id: number): Promise<LaterListTodo> {
+    return request('uncompleteLaterListTodo', { version, listId, id });
   },
 
-  deleteTodo(listId: number, id: number): Promise<{ message: string }> {
-    return request('deleteLaterListTodo', { listId, id });
+  deleteTodo(version: number, listId: number, id: number): Promise<{ message: string }> {
+    return request('deleteLaterListTodo', { version, listId, id });
   },
 };

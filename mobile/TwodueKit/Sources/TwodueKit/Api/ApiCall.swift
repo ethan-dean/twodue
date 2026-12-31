@@ -54,6 +54,12 @@ struct ApiCall<Value: Decodable & Sendable>: Sendable {
         self.variables = variables
     }
 
+    func versionedPure(_ version: Int32) -> ApiCall {
+        precondition(version > 0)
+        precondition(variables["version"] == nil)
+        return ApiCall(operation, variables.merging(["version": .number(version)]) { $1 })
+    }
+
     func bodyPure() throws -> Data {
         try JSONEncoder().encode(
             RequestBody(extensions: OperationReference(operation), variables: variables))
@@ -66,6 +72,11 @@ struct OperationReference: Encodable {
     init(_ operation: Operation) {
         id = operation.rawValue
     }
+}
+
+struct Versioned<Value: Decodable & Sendable>: Decodable, Sendable {
+    let version: Int32
+    let data: Value
 }
 
 private struct RequestBody: Encodable {

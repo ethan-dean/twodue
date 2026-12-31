@@ -64,7 +64,7 @@ fn direct_payload_pure(session: &Session) -> Value {
 }
 
 fn subscribe_pure(id: &str) -> Value {
-    let query = "subscription { todoEvents { type data { date } } }";
+    let query = "subscription { todoEvents { type data { dates } } }";
     json!({ "id": id, "type": "subscribe", "payload": { "query": query } })
 }
 
@@ -200,7 +200,7 @@ pub async fn second_instance(api: Arc<Api>) {
     while delivered < 20 {
         let event = receive(&mut sockets[0], REPLY_TIMEOUT).await;
         let event = event.unwrap_or_else(|| panic!("the second copy delivered {delivered}"));
-        let date = &event["payload"]["data"]["todoEvents"]["data"]["date"];
+        let date = &event["payload"]["data"]["todoEvents"]["data"]["dates"][0];
         delivered += u32::from(*date == session.day_pure(1));
     }
     for _ in 0..20 {
@@ -208,7 +208,7 @@ pub async fn second_instance(api: Arc<Api>) {
             .next(REPLY_TIMEOUT)
             .await
             .expect("the first copy delivers");
-        assert!(event["data"]["date"] == session.day_pure(1));
+        assert!(event["data"]["dates"][0] == session.day_pure(1));
     }
     let leaked = receive(&mut sockets[1], Duration::from_millis(500)).await;
     assert!(leaked.is_none(), "{leaked:?}");

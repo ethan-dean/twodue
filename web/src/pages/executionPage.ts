@@ -1,4 +1,5 @@
 import { executionSteps } from '../components/executionSteps';
+import { syncIcon } from '../components/header';
 import { errorBanner, loading } from '../components/status';
 import { element, type Child } from '../core/element';
 import { once } from '../core/events';
@@ -77,7 +78,7 @@ const executionHeader = (
       { class: 'btn-back', on: { click: () => navigate(`/routines/${routineId}`) } },
       icon('arrowLeft', 20)
     ),
-    element('h1', {}, title),
+    element('h1', {}, title, syncIcon()),
     action
   );
 

@@ -2,8 +2,10 @@ use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use foundation::fault::Fault;
 use foundation::postgres::{
-    Database, DatabaseTransaction, append_events, database_fault_pure as fault_pure,
+    Database, DatabaseTransaction, append_event, database_fault_pure as fault_pure, set_version,
+    version,
 };
+use foundation::version::VersionedTransaction;
 use sqlx::Row;
 use sqlx::postgres::{PgArguments, PgRow};
 use sqlx::query::Query;
@@ -250,6 +252,17 @@ impl RoutinesStore for PostgresRoutines {
 }
 
 #[async_trait]
+impl VersionedTransaction for PostgresTransaction {
+    async fn version(&mut self) -> Result<i32, Fault> {
+        version(&mut self.transaction, self.user_id).await
+    }
+
+    async fn set_version(&mut self, version: i32) -> Result<(), Fault> {
+        set_version(&mut self.transaction, self.user_id, version).await
+    }
+}
+
+#[async_trait]
 impl RoutinesTransaction for PostgresTransaction {
     async fn routines(&mut self) -> Result<Vec<Routine>, Fault> {
         self.rows(sqlx::query(ROUTINES).bind(self.user_id), routine_pure)
@@ -467,7 +480,7 @@ impl RoutinesTransaction for PostgresTransaction {
 
     async fn emit(&mut self, event: RoutineEvent) -> Result<(), Fault> {
         let payload = serde_json::to_string(&event).map_err(Fault::internal_pure)?;
-        append_events(&mut self.transaction, self.user_id, &[payload]).await
+        append_event(&mut self.transaction, self.user_id, &payload).await
     }
 
     async fn commit(self: Box<Self>) -> Result<(), Fault> {

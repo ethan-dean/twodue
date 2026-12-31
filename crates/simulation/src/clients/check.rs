@@ -4,7 +4,7 @@ use foundation::fault::{Fault, public_message_pure};
 use crate::models::kit::{Id, Matches, Window};
 use crate::models::todos::Shown;
 use crate::models::user::{
-    Moment, Notice, Operation, Phase, Reply, UserState, differences_pure, phases_pure,
+    Moment, Notice, Operation, Phase, Refusal, Reply, UserState, differences_pure, phases_pure,
     states_match_pure,
 };
 
@@ -14,9 +14,10 @@ pub struct Batch {
     pub before: UserState,
     pub after: UserState,
     pub operations: Vec<(Operation, Result<Reply, Fault>)>,
-    pub notices: Vec<(Notice, Option<i32>)>,
+    pub notices: Vec<Notice>,
     pub moments: Vec<Moment>,
     pub window: Window,
+    pub is_database_failing: bool,
 }
 
 #[derive(Clone)]
@@ -48,11 +49,12 @@ fn indexed_pure(shown: &Shown, series: &[Id]) -> Shown {
 fn readable_pure(reply: &Reply, after: &UserState) -> Reply {
     let series: Vec<Id> = after.todos.series.iter().map(|series| series.id).collect();
     match reply {
-        Reply::Todos(todos) => Reply::Todos(
+        Reply::Todos(todos, version) => Reply::Todos(
             todos
                 .iter()
                 .map(|shown| indexed_pure(shown, &series))
                 .collect(),
+            *version,
         ),
         Reply::Todo(Some(shown)) => Reply::Todo(Some(indexed_pure(shown, &series))),
         _ => reply.clone(),
@@ -60,13 +62,14 @@ fn readable_pure(reply: &Reply, after: &UserState) -> Reply {
 }
 
 fn outcome_matches_pure(
-    expected: &Result<Reply, Vec<&'static str>>,
+    expected: &Result<Reply, Refusal>,
     actual: &Result<Reply, Fault>,
     window: &Window,
 ) -> bool {
     match (expected, actual) {
         (Ok(expected), Ok(actual)) => expected.matches_pure(actual, window),
-        (Err(messages), Err(fault @ Fault::Rejected(_))) => {
+        (Err(Refusal::Conflict), Err(Fault::Conflict)) => true,
+        (Err(Refusal::Messages(messages)), Err(fault @ Fault::Rejected(_))) => {
             messages.contains(&public_message_pure(fault))
         }
         (_, Err(Fault::Internal(_))) => true,
@@ -74,32 +77,12 @@ fn outcome_matches_pure(
     }
 }
 
-fn notice_matches_pure(expected: &Notice, actual: &(Notice, Option<i32>), window: &Window) -> bool {
-    let id_matches = |id: Option<i32>| match (id, actual.1) {
-        (Some(id), Some(actual)) => id == actual,
-        (None, Some(actual)) => actual >= window.id_first_new,
-        (_, None) => false,
-    };
-    match (expected, &actual.0) {
-        (Notice::Todos(change), Notice::Todos(other)) => change == other,
-        (Notice::List(id, action), Notice::List(_, other))
-        | (Notice::Routine(id, action), Notice::Routine(_, other)) => {
-            action == other && id_matches(*id)
-        }
-        _ => false,
-    }
-}
-
-fn notices_match_pure(
-    expected: &[Notice],
-    actual: &[(Notice, Option<i32>)],
-    window: &Window,
-) -> bool {
-    let mut left: Vec<&(Notice, Option<i32>)> = actual.iter().collect();
+fn notices_match_pure(expected: &[Notice], actual: &[Notice], window: &Window) -> bool {
+    let mut left: Vec<&Notice> = actual.iter().collect();
     let all_found = expected.iter().all(|notice| {
         let found = left
             .iter()
-            .position(|other| notice_matches_pure(notice, other, window));
+            .position(|other| notice.matches_pure(other, window));
         found.map(|index| left.remove(index)).is_some()
     });
     all_found && left.is_empty()
@@ -114,11 +97,9 @@ fn advance_pure(batch: &Batch, node: &Node, index: usize, moment_index: usize) -
     progress.phases_done += 1;
     let moment = &batch.moments[moment_index];
     if phase != Phase::Whole {
-        next.state.apply_phase(operation, phase, moment);
+        let notice = next.state.apply_phase(operation, phase, moment);
+        next.notices.extend(notice);
         return Some(next);
-    }
-    if matches!(outcome, Err(Fault::Conflict)) {
-        return None;
     }
     progress.is_over = true;
     let (expected, notices) = next.state.apply(operation, moment);
@@ -130,7 +111,7 @@ fn distinct_moments_pure(moments: &[Moment], operation: &Operation) -> Vec<usize
     let mut chosen: Vec<usize> = Vec::new();
     for (index, moment) in moments.iter().enumerate() {
         let is_same = |other: &usize| match operation {
-            Operation::Lists(_) | Operation::Import(_) => true,
+            Operation::Lists(..) | Operation::Import(_) => true,
             Operation::Account(_) => moments[*other].now == moment.now,
             _ => moments[*other].today == moment.today,
         };
@@ -158,7 +139,12 @@ fn successors_pure(batch: &Batch, node: &Node) -> Vec<Node> {
                 .into_iter()
                 .filter_map(|moment| advance_pure(batch, node, index, moment)),
         );
-        if matches!(outcome, Err(Fault::Internal(_) | Fault::Conflict)) {
+        let is_abandoned = match outcome {
+            Err(Fault::Internal(_)) => true,
+            Err(Fault::Conflict) => batch.is_database_failing,
+            _ => false,
+        };
+        if is_abandoned {
             let mut abandoned = node.clone();
             abandoned.progress[index].is_over = true;
             nodes.push(abandoned);
@@ -184,6 +170,7 @@ pub fn check_pure(batch: &Batch) -> Result<(), String> {
         notices: batch.notices.clone(),
         moments: batch.moments.clone(),
         window: batch.window,
+        is_database_failing: batch.is_database_failing,
     };
     let progress = Progress {
         phases_done: 0,

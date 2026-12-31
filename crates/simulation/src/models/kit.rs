@@ -150,6 +150,31 @@ pub fn check_words_pure(
     Ok(())
 }
 
+const INPUT_ERRORS: [&str; 10] = [
+    TEXT_REQUIRED,
+    TEXT_TOO_LONG,
+    LIST_NAME_REQUIRED,
+    LIST_NAME_TOO_LONG,
+    NAME_REQUIRED,
+    NAME_TOO_LONG,
+    NOTES_TOO_LONG,
+    DAY_OUT_OF_RANGE,
+    DAY_REPEATED,
+    ACTION_REQUIRED,
+];
+
+pub fn is_input_error_pure(message: &str) -> bool {
+    INPUT_ERRORS.contains(&message)
+}
+
+pub const LIST_NAME_REQUIRED: &str = "List name is required";
+pub const LIST_NAME_TOO_LONG: &str = "List name must be at most 100 characters";
+pub const NAME_REQUIRED: &str = "Name is required";
+pub const NAME_TOO_LONG: &str = "Name must be at most 255 characters";
+pub const NOTES_TOO_LONG: &str = "Notes must be at most 10000 characters";
+pub const DAY_OUT_OF_RANGE: &str = "Day of week must be between 0 (Sunday) and 6 (Saturday)";
+pub const DAY_REPEATED: &str = "Day of week must not repeat";
+pub const ACTION_REQUIRED: &str = "Action is required";
 pub const TEXT_REQUIRED: &str = "Text is required";
 pub const TEXT_TOO_LONG: &str = "Text must be at most 500 characters";
 pub const POSITION_NEGATIVE: &str = "Position must be non-negative";

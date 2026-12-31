@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
-import { request, textsBecome, WEB_URL, type Scenario } from '../harness.ts';
+import { edit, textsBecome, WEB_URL, type Scenario } from '../harness.ts';
 import { add, column, item, texts, TODAY } from './todos.ts';
 
 const CONFIRM_EXPIRED_MS = 3_300;
@@ -8,15 +8,11 @@ const CONFIRM_EXPIRED_MS = 3_300;
 const tab = (page: Page, name: string) => page.locator('.header-tab', { hasText: name });
 
 const collection = async (token: string): Promise<{ listId: number; routineId: number }> => {
-  const create = `mutation {
-    first: createLaterList(listName: "Books") { id }
-    second: createLaterList(listName: "Films") { id }
-    routine: createRoutine(name: "Morning") { id }
-  }`;
-  const created = await request<Record<string, { id: number }>>(create, {}, token);
-  const step = 'mutation ($id: Int!) { createRoutineStep(routineId: $id, text: "wake") { id } }';
-  await request(step, { id: created.routine.id }, token);
-  return { listId: created.second.id, routineId: created.routine.id };
+  await edit(token, 'createLaterList', { listName: 'Books' });
+  const list = await edit(token, 'createLaterList', { listName: 'Films' });
+  const routine = await edit(token, 'createRoutine', { name: 'Morning' });
+  await edit(token, 'createRoutineStep', { routineId: routine.id, text: 'wake' });
+  return { listId: list.id, routineId: routine.id };
 };
 
 const history: Scenario = {

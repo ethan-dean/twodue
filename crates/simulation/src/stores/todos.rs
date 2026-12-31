@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use foundation::fault::Fault;
+use foundation::version::VersionedTransaction;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use todos::model::{Instance, Recurring, Rollover, Todo, TodoEvent};
@@ -14,6 +15,7 @@ pub struct TodosTables {
     pub recurring: BTreeMap<i32, (i32, Recurring)>,
     pub skips: BTreeSet<Instance>,
     pub rollovers: BTreeMap<i32, Rollover>,
+    pub versions: BTreeMap<i32, i32>,
 }
 
 impl Tables for TodosTables {
@@ -99,6 +101,24 @@ impl UserTransaction {
                 .collect()
         };
         self.data.read(query).await
+    }
+}
+
+#[async_trait]
+impl VersionedTransaction for UserTransaction {
+    async fn version(&mut self) -> Result<i32, Fault> {
+        let user_id = self.user_id;
+        let query = |tables: &TodosTables| tables.versions.get(&user_id).copied().unwrap_or(0);
+        self.data.read(query).await
+    }
+
+    async fn set_version(&mut self, version: i32) -> Result<(), Fault> {
+        let user_id = self.user_id;
+        let change = move |tables: &mut TodosTables| {
+            let previous = tables.versions.insert(user_id, version).unwrap_or(0);
+            assert!(version == previous + 1);
+        };
+        self.data.write(change).await
     }
 }
 
@@ -321,12 +341,9 @@ impl TodosTransaction for UserTransaction {
         self.data.write(change).await
     }
 
-    async fn emit(&mut self, events: Vec<TodoEvent>) -> Result<(), Fault> {
-        for event in events {
-            let payload = serde_json::to_string(&event).expect("events serialize");
-            self.data.append(event.user_id, payload).await?;
-        }
-        Ok(())
+    async fn emit(&mut self, event: TodoEvent) -> Result<(), Fault> {
+        let payload = serde_json::to_string(&event).expect("events serialize");
+        self.data.append(event.user_id, payload).await
     }
 
     async fn commit(self: Box<Self>) -> Result<(), Fault> {

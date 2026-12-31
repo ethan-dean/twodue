@@ -15,6 +15,16 @@ type LaterListTodo {
   position: Int!
 }
 
+type VersionedLaterLists {
+  version: Int!
+  data: [LaterList!]!
+}
+
+type VersionedLaterListTodos {
+  version: Int!
+  data: [LaterListTodo!]!
+}
+
 type MessageResult @shareable {
   message: String!
 }
@@ -37,25 +47,26 @@ type LaterListEventData {
 
 type LaterListEvent {
   type: LaterListEventType!
+  version: Int!
   data: LaterListEventData!
   timestamp: DateTime!
 }
 
 type Query {
-  laterLists: [LaterList!]!
-  laterListTodos(listId: Int!): [LaterListTodo!]!
+  laterLists: VersionedLaterLists!
+  laterListTodos(listId: Int!): VersionedLaterListTodos!
 }
 
 type Mutation {
-  createLaterList(listName: String!): LaterList!
-  updateLaterListName(id: Int!, listName: String!): LaterList!
-  deleteLaterList(id: Int!): MessageResult!
-  createLaterListTodo(listId: Int!, text: String!, position: Int): LaterListTodo!
-  updateLaterListTodoText(listId: Int!, id: Int!, text: String!): LaterListTodo!
-  updateLaterListTodoPosition(listId: Int!, id: Int!, position: Int!): LaterListTodo!
-  completeLaterListTodo(listId: Int!, id: Int!): LaterListTodo!
-  uncompleteLaterListTodo(listId: Int!, id: Int!): LaterListTodo!
-  deleteLaterListTodo(listId: Int!, id: Int!): MessageResult!
+  createLaterList(version: Int!, listName: String!): LaterList!
+  updateLaterListName(version: Int!, id: Int!, listName: String!): LaterList!
+  deleteLaterList(version: Int!, id: Int!): MessageResult!
+  createLaterListTodo(version: Int!, listId: Int!, text: String!, position: Int): LaterListTodo!
+  updateLaterListTodoText(version: Int!, listId: Int!, id: Int!, text: String!): LaterListTodo!
+  updateLaterListTodoPosition(version: Int!, listId: Int!, id: Int!, position: Int!): LaterListTodo!
+  completeLaterListTodo(version: Int!, listId: Int!, id: Int!): LaterListTodo!
+  uncompleteLaterListTodo(version: Int!, listId: Int!, id: Int!): LaterListTodo!
+  deleteLaterListTodo(version: Int!, listId: Int!, id: Int!): MessageResult!
 }
 
 type Subscription {

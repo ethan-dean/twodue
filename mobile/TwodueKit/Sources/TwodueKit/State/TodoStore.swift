@@ -26,8 +26,17 @@ public final class TodoStore {
         self.workspace = workspace
         self.today = today
         selectedDay = today
-        let saved = workspace.load(Self.recordName, [String: [Todo]].self) ?? [:]
-        ledger = Ledger(bookPure(saved))
+        let saved = workspace.load(Self.recordName, SavedBook<[String: [Todo]]>.self)
+        ledger = Ledger(bookPure(saved?.book ?? [:]), saved?.versions ?? [:])
+        ledger.area = Area(
+            partsPure: { $0.keys.map(\.text) },
+            isSamePure: isSameDayPure,
+            base: { [weak self] in self?.shownDays().map(\.text) ?? [] },
+            readings: { [weak self] in self?.readings($0) ?? [] },
+            onSettled: { [weak self] in self?.save($0, $1) },
+            onFailure: { [weak self] in self?.failure = failureMessagePure($0) },
+            onMistake: { [weak workspace] in workspace?.showSync() }
+        )
     }
 
     public var isLoaded: Bool { ledger.shown[selectedDay] != nil }
@@ -45,14 +54,13 @@ public final class TodoStore {
         guard abs(day.number - today.number) <= Self.stripDays else { return }
         selectedDay = day
         failure = nil
-        await read(day...day)
+        await read(day)
     }
 
     public func refresh() async {
         failure = nil
-        let days = savedDays
-        await read(days)
-        if !days.contains(selectedDay) { await read(selectedDay...selectedDay) }
+        ledger.readAgain()
+        await ledger.settleDown()
     }
 
     func setToday(_ day: Day) async {
@@ -63,58 +71,73 @@ public final class TodoStore {
         await refresh()
     }
 
-    func receive(_ event: TodoEvent) async {
-        switch (event.type, event.data.date) {
-        case (.recurringChanged, _): await refresh()
-        case (.todosChanged, let day?) where ledger.shown[day] != nil: await read(day...day)
-        case (.todosChanged, _): break
-        }
+    func receive(_ event: TodoEvent) {
+        let days = Set(event.data.dates.map(\.text))
+        let isEveryDay = event.type == .recurringChanged
+        ledger.hear(News(version: event.version) { isEveryDay || days.contains($0) })
     }
 
     private var savedDays: ClosedRange<Day> {
         today.addingPure(-Self.savedDaysBefore)...today.addingPure(Self.savedDaysAfter)
     }
 
-    private func read(_ days: ClosedRange<Day>) async {
+    private func shownDays() -> [Day] {
+        let days = daysPure(savedDays)
+        return days.contains(selectedDay) ? days : days + [selectedDay]
+    }
+
+    private func readings(_ parts: [String]) -> [Reading<TodoBook>] {
+        let days = parts.compactMap(Day.init(text:)).sorted()
+        let saved = days.filter(savedDays.contains)
+        let others = days.filter { !savedDays.contains($0) }.map { reading($0...$0) }
+        guard let first = saved.first, let last = saved.last else { return others }
+        return [reading(first...last)] + others
+    }
+
+    private func reading(_ days: ClosedRange<Day>) -> Reading<TodoBook> {
         precondition(days.upperBound.number - days.lowerBound.number < Limits.daysPerRead)
-        let keep = savedDays
-        await ledger.read("\(days.lowerBound.text) \(days.upperBound.text)") { [workspace] in
-            try await workspace.api.send(
+        let key = "\(days.lowerBound.text) \(days.upperBound.text)"
+        return Reading(key: key, parts: daysPure(days).map(\.text)) { [workspace, weak self] in
+            let answer = try await workspace.api.send(
                 TodoCalls.todosPure(startDate: days.lowerBound, endDate: days.upperBound))
-        } apply: { [weak self] book, todos in
-            let isShown = { (day: Day) in keep.contains(day) || day == self?.selectedDay }
-            book = book.filter { isShown($0.key) }
-            let lists = Dictionary(grouping: todos, by: \.assignedDate)
-            for number in days.lowerBound.number...days.upperBound.number {
-                let day = Day(number: number)
-                if isShown(day) { book[day] = lists[day, default: []] }
+            return Answer(version: answer.version) { book in
+                let shown = Set(self?.shownDays() ?? [])
+                let lists = Dictionary(grouping: answer.data, by: \.assignedDate)
+                for day in daysPure(days) { book[day] = lists[day, default: []] }
+                book = book.filter { shown.contains($0.key) }
             }
-            self?.save(book)
-        } onFailure: { [weak self] error in
+        }
+    }
+
+    private func read(_ day: Day) async {
+        await ledger.read(reading(day...day)) { [weak self] error in
             self?.failure = failureMessagePure(error)
         }
     }
 
-    private func save(_ book: TodoBook) {
+    private func save(_ book: TodoBook, _ versions: Versions) {
         let days = savedDays
         let kept = book.filter { days.contains($0.key) }
-        let texts = kept.map { ($0.key.text, $0.value) }
-        workspace.save(Self.recordName, Dictionary(uniqueKeysWithValues: texts))
+        let texts = Dictionary(uniqueKeysWithValues: kept.map { ($0.key.text, $0.value) })
+        let keptVersions = versions.filter { texts[$0.key] != nil }
+        workspace.save(Self.recordName, SavedBook(versions: keptVersions, book: texts))
     }
 
     private func change(
+        _ days: [Day]?,
         _ apply: @escaping Transform<TodoBook>,
-        send: @escaping @MainActor (TodoBook) async throws -> Transform<TodoBook>
+        send: @escaping @MainActor (TodoBook, Int32) async throws -> Transform<TodoBook>
     ) async {
-        await workspace.attempt(orElse: refresh) {
-            try await ledger.change(apply: apply, send: send)
-            save(ledger.shown)
+        await workspace.attempt {
+            try await ledger.change(
+                Change(parts: days?.map(\.text), apply: apply, send: send))
         }
     }
 
     private func send<Value: Decodable & Sendable>(
         _ todo: Todo,
         _ book: TodoBook,
+        _ version: Int32,
         stored: (RecordId) -> ApiCall<Value>,
         virtual: (RecordId, Day) -> ApiCall<Value>
     ) async throws -> Value {
@@ -123,10 +146,11 @@ public final class TodoStore {
             throw ApiFailure.refused("This todo has changed. Please try again.")
         }
         if let recordId = latest.recordId {
-            return try await workspace.api.send(stored(recordId))
+            return try await workspace.api.edit(stored(recordId), version)
         }
         guard let recurringId = latest.recurringTodoId else { throw ApiFailure.unexpected }
-        return try await workspace.api.send(virtual(recurringId, latest.instanceDate))
+        return try await workspace.api.edit(
+            virtual(recurringId, latest.instanceDate), version)
     }
 }
 
@@ -136,25 +160,25 @@ extension TodoStore {
         let day = selectedDay
         let unsaved = Todo.unsavedPure(id: workspace.nextUnsavedId(), text: text, day: day)
         let position = placement == .first ? 1 : Int32(unfinished.count) + 1
-        await change { book in
+        await change(recurrencePhrasePure(text) == nil ? [day] : nil) { book in
             if placement == .first {
-                book[day, default: []].placeFirst(unsaved)
+                book[day]?.placeFirst(unsaved)
             } else {
-                book[day, default: []].placeAfterUnfinished(unsaved)
+                book[day]?.placeAfterUnfinished(unsaved)
             }
-        } send: { [workspace] _ in
-            let todo = try await workspace.api.send(
-                TodoCalls.createPure(text: text, assignedDate: day, position: position))
+        } send: { [workspace] _, version in
+            let todo = try await workspace.api.edit(
+                TodoCalls.createPure(text: text, assignedDate: day, position: position), version)
             return { $0[day]?.replace(unsaved.id, with: todo) }
         }
     }
 
     public func setText(_ todo: Todo, _ text: String) async {
         guard let text = TextRule.todoText.acceptedPure(text), text != todo.text else { return }
-        await change {
+        await change(recurrencePhrasePure(text) == nil ? [todo.assignedDate] : nil) {
             $0[todo.assignedDate]?.update(todo.id) { $0.text = text }
-        } send: { book in
-            let updated = try await self.send(todo, book) {
+        } send: { book, version in
+            let updated = try await self.send(todo, book, version) {
                 TodoCalls.setTextPure(id: $0, text: text)
             } virtual: {
                 TodoCalls.setVirtualTextPure(recurringTodoId: $0, instanceDate: $1, text: text)
@@ -173,10 +197,10 @@ extension TodoStore {
     }
 
     public func setCompleted(_ todo: Todo, _ isCompleted: Bool) async {
-        await change {
+        await change([todo.assignedDate]) {
             $0[todo.assignedDate]?.setCompleted(todo.id, isCompleted)
-        } send: { book in
-            let updated = try await self.send(todo, book) {
+        } send: { book, version in
+            let updated = try await self.send(todo, book, version) {
                 isCompleted ? TodoCalls.completePure(id: $0) : TodoCalls.uncompletePure(id: $0)
             } virtual: {
                 TodoCalls.completeVirtualPure(recurringTodoId: $0, instanceDate: $1)
@@ -191,13 +215,13 @@ extension TodoStore {
         let index = reorderedIndexPure(from: source, to: min(offset, section.count))
         guard index != source else { return }
         let position = index + (todo.isCompleted ? unfinished.count : 0)
-        await change { book in
+        await change([todo.assignedDate]) { book in
             guard let list = book[todo.assignedDate] else { return }
             var sorted = list.filter { !$0.isCompleted } + list.filter(\.isCompleted)
             sorted.reorder(todo.id, to: position)
             book[todo.assignedDate] = sorted
-        } send: { book in
-            let updated = try await self.send(todo, book) {
+        } send: { book, version in
+            let updated = try await self.send(todo, book, version) {
                 TodoCalls.setPositionPure(id: $0, position: Int32(position))
             } virtual: {
                 TodoCalls.setVirtualPositionPure(
@@ -211,15 +235,15 @@ extension TodoStore {
     public func move(_ todo: Todo, to day: Day) async -> Todo? {
         guard day != todo.assignedDate else { return todo }
         var result: Todo?
-        await change { book in
+        await change([todo.assignedDate, day]) { book in
             guard var moved = book[todo.assignedDate]?.first(where: { $0.id == todo.id })
             else { return }
             book[todo.assignedDate]?.removeAll { $0.id == todo.id }
             moved.assignedDate = day
             moved.isRolledOver = false
             book[day]?.placeAfterUnfinished(moved)
-        } send: { book in
-            let updated = try await self.send(todo, book) {
+        } send: { book, version in
+            let updated = try await self.send(todo, book, version) {
                 TodoCalls.setDatePure(id: $0, toDate: day)
             } virtual: {
                 TodoCalls.setVirtualDatePure(
@@ -233,12 +257,12 @@ extension TodoStore {
 
     public func delete(_ todo: Todo, _ scope: DeletionScope) async {
         let isAllFuture = scope == .allFuture
-        await change { book in
+        await change(isAllFuture ? nil : [todo.assignedDate]) { book in
             book = book.mapValues { list in
                 list.filter { !isDeletedPure($0, by: todo, scope) }
             }
-        } send: { book in
-            _ = try await self.send(todo, book) {
+        } send: { book, version in
+            _ = try await self.send(todo, book, version) {
                 TodoCalls.deletePure(id: $0, deleteAllFuture: isAllFuture)
             } virtual: {
                 TodoCalls.deleteVirtualPure(
@@ -267,4 +291,26 @@ private func isDeletedPure(_ todo: Todo, by deleted: Todo, _ scope: DeletionScop
 private func bookPure(_ saved: [String: [Todo]]) -> TodoBook {
     let days = saved.compactMap { text, todos in Day(text: text).map { ($0, todos) } }
     return Dictionary(uniqueKeysWithValues: days)
+}
+
+private func daysPure(_ days: ClosedRange<Day>) -> [Day] {
+    (days.lowerBound.number...days.upperBound.number).map(Day.init(number:))
+}
+
+private func isSameDayPure(_ before: TodoBook, _ after: TodoBook, _ part: String) -> Bool {
+    guard let day = Day(text: part) else { return true }
+    let lists = [before[day, default: []], after[day, default: []]]
+    let virtual = Set(lists.joined().filter(\.isVirtual).map(\.id))
+    let shown = lists.map { list in
+        let stored = list.filter { !virtual.contains($0.id) }
+        return (stored.filter { !$0.isCompleted } + stored.filter(\.isCompleted)).map(contentPure)
+    }
+    return shown[0] == shown[1]
+}
+
+private func contentPure(_ todo: Todo) -> [String] {
+    [
+        todo.id, todo.text, todo.recurringTodoId.map { "\($0)" } ?? "",
+        "\(todo.isCompleted)", "\(todo.isRolledOver)",
+    ]
 }

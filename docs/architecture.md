@@ -24,6 +24,7 @@ PostgreSQL is new and starts empty: no schema or data is carried over from todue
 - Client to Hive Router: GraphQL over HTTP, and `graphql-ws` for subscriptions.
 - Service to service, synchronous: gRPC.
 - Change events: the mutation and an `outbox_events` row commit in one transaction. A relay claims rows with `FOR UPDATE SKIP LOCKED` and publishes to JetStream. Each subgraph instance consumes its own service's events and feeds its subscription resolvers, filtered by user. Delivery is at least once; events are refetch signals, so duplicates are harmless.
+- Versions: todos, lists and routines each keep one number per account in their `versions` table. An edit names the number it produces and is refused if another device was first. The check, the change, the new number and the event share one transaction under the account's write lock. `docs/api/conventions.md` has the rules clients follow.
 - User timezone: identity publishes upsert deltas and a full snapshot every minute. todos and routines hold it in `ArcSwap`. On a cache miss they call identity over gRPC.
 
 The timezone cache is eventually consistent: a query sent immediately after `updateTimezone` can briefly use the old zone.
@@ -51,12 +52,13 @@ The timezone cache is eventually consistent: a query sent immediately after `upd
 The web app in `web/` is static files served by the front proxy on the same origin as `/graphql` and `/ws`, so it has no address settings. The proxy also falls back to `index.html` for the routes used in email links: `/verify-email`, `/reset-password`.
 
 - `src/core/` is the small base everything else uses: `State` and `watch` redraw only what reads a changed value, at most once per frame; `Scope` ends listeners, timers and watchers when a part of the page goes; `each` keeps a list on screen in step by key without touching the focused row; `drag` moves rows by position only. User text is set as text, and the lint rules refuse HTML insertion.
-- `src/stores/` holds one store per area. A `Ledger` keeps what the server confirmed plus the changes still being sent, one at a time and in order. The screen shows both, a failed change is taken out without disturbing the others, and a read that started before a change is asked again.
+- `src/stores/` holds one store per area. A `Ledger` keeps what the server confirmed plus the changes still being sent, one at a time and in order. The screen shows both. When a change fails, it and the changes waiting behind it are taken out and everything loaded is read again. It also keeps the version of each loaded day, list and routine: this decides what a change is sent with, which events matter, and whether a read is taken or asked again. After a burst of changes the affected parts are read once.
+- The sync icon in the header shows for half a second when the server's content differs at the same version, which means the app worked something out wrongly. Recurring todos that only the server works out, prompts and statistics do not count.
 - New rows have a temporary key that later changes wait on, and keep it when the real id arrives.
 - Days one view step either side are read ahead, days further than two steps are dropped, and pointing at a list or routine reads it.
 - Icons in `src/icons/` are lucide's shapes, under the licence in `public/lucide-license.txt`.
 
-The iPhone app in `mobile/` uses the same `/graphql` and `/ws`. `TwodueKit` holds its logic and compiles without Apple-only code; `Twodue` holds the screens. A change shows at once, and changes are sent one at a time. A refused change is undone, and a read waits until changes are saved, so it cannot overwrite them. Events are refetch signals here too. The token is in the Keychain; recent todos, lists and routines are saved on the phone for reading offline. It is not part of the Docker deploy. See `mobile.md`.
+The iPhone app in `mobile/` uses the same `/graphql` and `/ws`. `TwodueKit` holds its logic and compiles without Apple-only code; `Twodue` holds the screens. It follows the same version rules as the web app, including the sync icon. The token is in the Keychain; recent todos, lists and routines are saved on the phone with their versions, for reading offline. Saved data in an older format is discarded and read again. It is not part of the Docker deploy. See `mobile.md`.
 
 ## Import and export
 identity calls todos, lists and routines over gRPC, with message size limits raised to fit a 10 MB import. Import spans three databases and is not atomic: a failure can leave part of the data imported, and running it again duplicates that part. Import calls are not retried automatically. See `migration.md`.

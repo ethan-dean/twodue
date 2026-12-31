@@ -3,6 +3,7 @@ use foundation::fault::Fault;
 use foundation::ports::Clock;
 use foundation::text::{ITEM_TEXT, check_text_pure};
 use foundation::timezones::Timezones;
+use foundation::version::{Edit, Versioned, accept_edit, raise_version};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -60,19 +61,6 @@ fn end_before_pure(recurring: &Recurring, instance_date: NaiveDate) -> NaiveDate
         .checked_sub_days(Days::new(1))
         .expect("dates are bounded");
     recurring.end_date.map_or(end, |existing| existing.min(end))
-}
-
-fn events_pure(user_id: i32, changes: &[TodoChange], at: DateTime<Utc>) -> Vec<TodoEvent> {
-    assert!(user_id > 0);
-    assert!(!changes.is_empty());
-    changes
-        .iter()
-        .map(|change| TodoEvent {
-            user_id,
-            change: *change,
-            at,
-        })
-        .collect()
 }
 
 fn unlinked_pure(mut todo: Todo, text: Option<String>) -> Todo {
@@ -247,15 +235,26 @@ impl TodosService {
         self.timezones.today(user_id, self.clock.now()).await
     }
 
-    async fn finish(
+    async fn begin(&self, edit: Edit) -> Result<Box<dyn TodosTransaction>, Fault> {
+        let mut transaction = self.store.write(edit.user_id).await?;
+        accept_edit(transaction.as_mut(), edit).await?;
+        Ok(transaction)
+    }
+
+    pub(crate) async fn finish(
         &self,
         mut transaction: Box<dyn TodosTransaction>,
-        user_id: i32,
-        changes: &[TodoChange],
+        edit: Edit,
+        change: TodoChange,
     ) -> Result<(), Fault> {
-        transaction
-            .emit(events_pure(user_id, changes, self.clock.now()))
-            .await?;
+        assert!(edit.version > 0);
+        let event = TodoEvent {
+            user_id: edit.user_id,
+            version: edit.version,
+            change,
+            at: self.clock.now(),
+        };
+        transaction.emit(event).await?;
         transaction.commit().await
     }
 
@@ -264,7 +263,7 @@ impl TodosService {
         Ok(transaction.rollover().await?.map(|rollover| rollover.at))
     }
 
-    pub async fn todos(&self, user_id: i32, dates: Dates) -> Result<Vec<Todo>, Fault> {
+    pub async fn todos(&self, user_id: i32, dates: Dates) -> Result<Versioned<Vec<Todo>>, Fault> {
         let today = self.today(user_id).await?;
         let (start, end) = match dates {
             Dates::One(date) => (date, date),
@@ -284,7 +283,10 @@ impl TodosService {
                 todos.extend(virtuals_pure(date, &recurring, &hidden));
             }
         }
-        Ok(displayed_pure(todos))
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: displayed_pure(todos),
+        })
     }
 
     async fn roll_over(&self, user_id: i32, today: NaiveDate) -> Result<(), Fault> {
@@ -330,82 +332,85 @@ impl TodosService {
                 at: self.clock.now(),
             })
             .await?;
-        transaction.commit().await
+        let version = raise_version(transaction.as_mut()).await?;
+        let edit = Edit { user_id, version };
+        self.finish(transaction, edit, TodoChange::Recurring).await
     }
 
     pub async fn create(
         &self,
-        user_id: i32,
+        edit: Edit,
         text: String,
         date: NaiveDate,
         position: Option<i32>,
     ) -> Result<Todo, Fault> {
         check_text_pure(&text, ITEM_TEXT)?;
-        let today = self.today(user_id).await?;
-        let mut transaction = self.store.write(user_id).await?;
+        let phrase = parse_phrase_pure(&text);
+        if let Some((_, stripped)) = &phrase {
+            check_text_pure(stripped, ITEM_TEXT)?;
+        }
+        let today = self.today(edit.user_id).await?;
+        let mut transaction = self.begin(edit).await?;
         let day = load_day(transaction.as_mut(), date, today).await?;
         let before = day.stored.clone();
-        let phrase = parse_phrase_pure(&text);
         let todo = match &phrase {
             None => new_todo_pure(text, date, None),
             Some((recurrence, stripped)) => {
-                check_text_pure(stripped, ITEM_TEXT)?;
                 let id = start_recurring(transaction.as_mut(), stripped, *recurrence, date).await?;
                 new_todo_pure(stripped.clone(), date, Some(id))
             }
         };
         let arrangement = create_pure(day, todo.clone(), position)?;
         if phrase.is_some() && date > today {
-            self.finish(transaction, user_id, &[TodoChange::Recurring])
+            self.finish(transaction, edit, TodoChange::Recurring)
                 .await?;
             return Ok(todo);
         }
         let saved = save(transaction.as_mut(), &before, arrangement).await?;
-        let changes = [TodoChange::Recurring, TodoChange::Todos(date)];
-        let changes = if phrase.is_some() {
-            &changes[..]
+        let change = if phrase.is_some() {
+            TodoChange::Recurring
         } else {
-            &changes[1..]
+            TodoChange::Todos(vec![date])
         };
-        self.finish(transaction, user_id, changes).await?;
+        self.finish(transaction, edit, change).await?;
         Ok(saved)
     }
 
-    pub async fn update_text(&self, user_id: i32, id: i32, text: String) -> Result<Todo, Fault> {
+    pub async fn update_text(&self, edit: Edit, id: i32, text: String) -> Result<Todo, Fault> {
         check_text_pure(&text, ITEM_TEXT)?;
         let phrase = parse_phrase_pure(&text);
         if let Some((_, stripped)) = &phrase {
             check_text_pure(stripped, ITEM_TEXT)?;
         }
-        let mut transaction = self.store.write(user_id).await?;
-        let mut todo = owned_todo(transaction.as_mut(), user_id, id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let mut todo = owned_todo(transaction.as_mut(), edit.user_id, id).await?;
         let date = todo.assigned_date;
         skip_linked(transaction.as_mut(), &todo).await?;
         todo.recurring_todo_id = None;
         todo.text = text;
-        let mut changes = vec![TodoChange::Todos(date)];
+        let mut change = TodoChange::Todos(vec![date]);
         if let Some((recurrence, stripped)) = phrase {
             let recurring_id =
                 start_recurring(transaction.as_mut(), &stripped, recurrence, date).await?;
             todo.recurring_todo_id = Some(recurring_id);
             todo.text = stripped;
-            changes.insert(0, TodoChange::Recurring);
+            change = TodoChange::Recurring;
         }
         transaction.update_todos(vec![todo.clone()]).await?;
-        self.finish(transaction, user_id, &changes).await?;
+        self.finish(transaction, edit, change).await?;
         Ok(todo)
     }
 
     pub async fn update_instance_text(
         &self,
-        user_id: i32,
+        edit: Edit,
         instance: Instance,
         text: String,
     ) -> Result<Todo, Fault> {
         check_text_pure(&text, ITEM_TEXT)?;
-        let today = self.today(user_id).await?;
-        let mut transaction = self.store.write(user_id).await?;
-        let located = locate_instance(transaction.as_mut(), user_id, instance).await?;
+        let today = self.today(edit.user_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let located = locate_instance(transaction.as_mut(), edit.user_id, instance).await?;
         let day = load_day(transaction.as_mut(), instance.date, today).await?;
         transaction.insert_skips(vec![instance]).await?;
         let virtual_index = day
@@ -422,19 +427,19 @@ impl TodosService {
         todos.swap(target, last);
         let arrangement = arrange_pure(todos, target);
         let saved = save(transaction.as_mut(), &located.before, arrangement).await?;
-        self.finish(transaction, user_id, &[TodoChange::Todos(located.date)])
+        self.finish(transaction, edit, TodoChange::Todos(vec![located.date]))
             .await?;
         Ok(saved)
     }
 
     pub async fn set_completed(
         &self,
-        user_id: i32,
+        edit: Edit,
         id: i32,
         is_completed: bool,
     ) -> Result<Todo, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let todo = owned_todo(transaction.as_mut(), user_id, id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let todo = owned_todo(transaction.as_mut(), edit.user_id, id).await?;
         let located = locate(transaction.as_mut(), &todo).await?;
         let arrangement = if is_completed {
             complete_pure(located.arrangement, self.clock.now())
@@ -442,45 +447,40 @@ impl TodosService {
             uncomplete_pure(located.arrangement)
         };
         let saved = save(transaction.as_mut(), &located.before, arrangement).await?;
-        self.finish(transaction, user_id, &[TodoChange::Todos(located.date)])
+        self.finish(transaction, edit, TodoChange::Todos(vec![located.date]))
             .await?;
         Ok(saved)
     }
 
-    pub async fn complete_instance(&self, user_id: i32, instance: Instance) -> Result<Todo, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let located = locate_instance(transaction.as_mut(), user_id, instance).await?;
+    pub async fn complete_instance(&self, edit: Edit, instance: Instance) -> Result<Todo, Fault> {
+        let mut transaction = self.begin(edit).await?;
+        let located = locate_instance(transaction.as_mut(), edit.user_id, instance).await?;
         let arrangement = complete_pure(located.arrangement, self.clock.now());
         let saved = save(transaction.as_mut(), &located.before, arrangement).await?;
-        self.finish(transaction, user_id, &[TodoChange::Todos(located.date)])
+        self.finish(transaction, edit, TodoChange::Todos(vec![located.date]))
             .await?;
         Ok(saved)
     }
 
-    pub async fn update_position(
-        &self,
-        user_id: i32,
-        id: i32,
-        position: i32,
-    ) -> Result<Todo, Fault> {
-        let today = self.today(user_id).await?;
-        let mut transaction = self.store.write(user_id).await?;
-        let todo = owned_todo(transaction.as_mut(), user_id, id).await?;
+    pub async fn update_position(&self, edit: Edit, id: i32, position: i32) -> Result<Todo, Fault> {
+        let today = self.today(edit.user_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let todo = owned_todo(transaction.as_mut(), edit.user_id, id).await?;
         let located = locate(transaction.as_mut(), &todo).await?;
         let day = load_day(transaction.as_mut(), located.date, today).await?;
-        self.reorder(transaction, user_id, located, day.virtuals, false, position)
+        self.reorder(transaction, edit, located, day.virtuals, false, position)
             .await
     }
 
     pub async fn update_instance_position(
         &self,
-        user_id: i32,
+        edit: Edit,
         instance: Instance,
         position: i32,
     ) -> Result<Todo, Fault> {
-        let today = self.today(user_id).await?;
-        let mut transaction = self.store.write(user_id).await?;
-        let located = locate_instance(transaction.as_mut(), user_id, instance).await?;
+        let today = self.today(edit.user_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let located = locate_instance(transaction.as_mut(), edit.user_id, instance).await?;
         let mut virtuals = load_day(transaction.as_mut(), located.date, today)
             .await?
             .virtuals;
@@ -497,7 +497,7 @@ impl TodosService {
         let materialize_all = located.date > today && position <= plain;
         self.reorder(
             transaction,
-            user_id,
+            edit,
             located,
             virtuals,
             materialize_all,
@@ -509,7 +509,7 @@ impl TodosService {
     async fn reorder(
         &self,
         mut transaction: Box<dyn TodosTransaction>,
-        user_id: i32,
+        edit: Edit,
         located: Located,
         virtuals: Vec<Todo>,
         materialize_all: bool,
@@ -517,41 +517,47 @@ impl TodosService {
     ) -> Result<Todo, Fault> {
         let unchanged = located.arrangement.todos[located.arrangement.target].clone();
         match reorder_pure(virtuals, located.arrangement, materialize_all, position)? {
-            Reorder::Ignored => Ok(unchanged),
+            Reorder::Ignored => {
+                let change = TodoChange::Todos(vec![located.date]);
+                self.finish(transaction, edit, change).await?;
+                Ok(unchanged)
+            }
             Reorder::Moved(arrangement) => {
                 let saved = save(transaction.as_mut(), &located.before, arrangement).await?;
-                self.finish(transaction, user_id, &[TodoChange::Todos(located.date)])
+                self.finish(transaction, edit, TodoChange::Todos(vec![located.date]))
                     .await?;
                 Ok(saved)
             }
         }
     }
 
-    pub async fn update_date(&self, user_id: i32, id: i32, date: NaiveDate) -> Result<Todo, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let todo = owned_todo(transaction.as_mut(), user_id, id).await?;
+    pub async fn update_date(&self, edit: Edit, id: i32, date: NaiveDate) -> Result<Todo, Fault> {
+        let mut transaction = self.begin(edit).await?;
+        let todo = owned_todo(transaction.as_mut(), edit.user_id, id).await?;
         if todo.assigned_date == date {
+            self.finish(transaction, edit, TodoChange::Todos(vec![date]))
+                .await?;
             return Ok(todo);
         }
         let located = locate(transaction.as_mut(), &todo).await?;
-        self.move_to_date(transaction, user_id, located, date).await
+        self.move_to_date(transaction, edit, located, date).await
     }
 
     pub async fn update_instance_date(
         &self,
-        user_id: i32,
+        edit: Edit,
         instance: Instance,
         date: NaiveDate,
     ) -> Result<Todo, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let located = locate_instance(transaction.as_mut(), user_id, instance).await?;
+        let mut transaction = self.begin(edit).await?;
+        let located = locate_instance(transaction.as_mut(), edit.user_id, instance).await?;
         if located.date != date {
-            return self.move_to_date(transaction, user_id, located, date).await;
+            return self.move_to_date(transaction, edit, located, date).await;
         }
         let Arrangement { todos, target } = located.arrangement;
         let arrangement = arrange_pure(todos, target);
         let saved = save(transaction.as_mut(), &located.before, arrangement).await?;
-        self.finish(transaction, user_id, &[TodoChange::Todos(date)])
+        self.finish(transaction, edit, TodoChange::Todos(vec![date]))
             .await?;
         Ok(saved)
     }
@@ -559,7 +565,7 @@ impl TodosService {
     async fn move_to_date(
         &self,
         mut transaction: Box<dyn TodosTransaction>,
-        user_id: i32,
+        edit: Edit,
         located: Located,
         date: NaiveDate,
     ) -> Result<Todo, Fault> {
@@ -576,14 +582,14 @@ impl TodosService {
         let before = sorted_pure(transaction.todos_on(&[date]).await?);
         let arrangement = receive_pure(before.clone(), unlinked_pure(todo, None), date);
         let saved = save(transaction.as_mut(), &before, arrangement).await?;
-        let changes = [TodoChange::Todos(located.date), TodoChange::Todos(date)];
-        self.finish(transaction, user_id, &changes).await?;
+        let change = TodoChange::Todos(vec![located.date, date]);
+        self.finish(transaction, edit, change).await?;
         Ok(saved)
     }
 
-    pub async fn delete(&self, user_id: i32, id: i32, all_future: bool) -> Result<(), Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let todo = owned_todo(transaction.as_mut(), user_id, id).await?;
+    pub async fn delete(&self, edit: Edit, id: i32, all_future: bool) -> Result<(), Fault> {
+        let mut transaction = self.begin(edit).await?;
+        let todo = owned_todo(transaction.as_mut(), edit.user_id, id).await?;
         transaction.delete_todos(vec![id]).await?;
         renumber(transaction.as_mut(), BTreeSet::from([todo.assigned_date])).await?;
         if let (true, Some(recurring_todo_id)) = (all_future, todo.recurring_todo_id) {
@@ -591,23 +597,28 @@ impl TodosService {
                 recurring_todo_id,
                 date: todo.instance_date,
             };
-            return self.delete_future(transaction, user_id, instance).await;
+            return self.delete_future(transaction, edit, instance).await;
         }
         skip_linked(transaction.as_mut(), &todo).await?;
-        let changes = [TodoChange::Todos(todo.assigned_date)];
-        self.finish(transaction, user_id, &changes).await
+        let change = TodoChange::Todos(vec![todo.assigned_date]);
+        self.finish(transaction, edit, change).await
     }
 
     pub async fn delete_instance(
         &self,
-        user_id: i32,
+        edit: Edit,
         instance: Instance,
         all_future: bool,
     ) -> Result<(), Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        owned_recurring(transaction.as_mut(), user_id, instance.recurring_todo_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        owned_recurring(
+            transaction.as_mut(),
+            edit.user_id,
+            instance.recurring_todo_id,
+        )
+        .await?;
         if all_future {
-            return self.delete_future(transaction, user_id, instance).await;
+            return self.delete_future(transaction, edit, instance).await;
         }
         transaction.insert_skips(vec![instance]).await?;
         let mut date = instance.date;
@@ -617,18 +628,22 @@ impl TodosService {
             transaction.delete_todos(vec![id]).await?;
             renumber(transaction.as_mut(), BTreeSet::from([date])).await?;
         }
-        self.finish(transaction, user_id, &[TodoChange::Todos(date)])
+        self.finish(transaction, edit, TodoChange::Todos(vec![date]))
             .await
     }
 
     async fn delete_future(
         &self,
         mut transaction: Box<dyn TodosTransaction>,
-        user_id: i32,
+        edit: Edit,
         instance: Instance,
     ) -> Result<(), Fault> {
-        let recurring =
-            owned_recurring(transaction.as_mut(), user_id, instance.recurring_todo_id).await?;
+        let recurring = owned_recurring(
+            transaction.as_mut(),
+            edit.user_id,
+            instance.recurring_todo_id,
+        )
+        .await?;
         let end_date = end_before_pure(&recurring, instance.date);
         transaction.end_recurring(recurring.id, end_date).await?;
         let future = transaction.unfinished_instances_from(instance).await?;
@@ -638,8 +653,7 @@ impl TodosService {
             transaction.delete_todos(ids).await?;
             renumber(transaction.as_mut(), dates).await?;
         }
-        self.finish(transaction, user_id, &[TodoChange::Recurring])
-            .await
+        self.finish(transaction, edit, TodoChange::Recurring).await
     }
 }
 

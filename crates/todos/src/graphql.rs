@@ -1,6 +1,6 @@
 use async_graphql::{Context, Enum, Object, Result, SimpleObject, Subscription};
 use foundation::fault::Fault;
-use foundation::graphql::{DateScalar, DateTimeScalar, context_caller_pure};
+use foundation::graphql::{DateScalar, DateTimeScalar, context_caller_pure, context_edit_pure};
 use foundation::hub::Hub;
 use futures::{Stream, StreamExt};
 use std::sync::Arc;
@@ -36,6 +36,12 @@ pub struct Todo {
 }
 
 #[derive(SimpleObject)]
+pub struct VersionedTodos {
+    version: i32,
+    data: Vec<Todo>,
+}
+
+#[derive(SimpleObject)]
 #[graphql(shareable)]
 pub struct MessageResult {
     message: String,
@@ -49,13 +55,14 @@ pub enum TodoEventType {
 
 #[derive(SimpleObject)]
 pub struct TodoEventData {
-    date: Option<DateScalar>,
+    dates: Vec<DateScalar>,
 }
 
 #[derive(SimpleObject)]
 pub struct TodoEvent {
     #[graphql(name = "type")]
     kind: TodoEventType,
+    version: i32,
     data: TodoEventData,
     timestamp: DateTimeScalar,
 }
@@ -76,13 +83,15 @@ fn todo_pure(todo: TodoRecord) -> Todo {
 }
 
 fn event_pure(change: Change) -> TodoEvent {
-    let (kind, date) = match change.change {
-        TodoChange::Todos(date) => (TodoEventType::TodosChanged, Some(DateScalar(date))),
-        TodoChange::Recurring => (TodoEventType::RecurringChanged, None),
+    let (kind, dates) = match change.change {
+        TodoChange::Todos(dates) => (TodoEventType::TodosChanged, dates),
+        TodoChange::Recurring => (TodoEventType::RecurringChanged, Vec::new()),
     };
+    let dates = dates.into_iter().map(DateScalar).collect();
     TodoEvent {
         kind,
-        data: TodoEventData { date },
+        version: change.version,
+        data: TodoEventData { dates },
         timestamp: DateTimeScalar(change.at),
     }
 }
@@ -124,12 +133,15 @@ impl Query {
         date: Option<DateScalar>,
         start_date: Option<DateScalar>,
         end_date: Option<DateScalar>,
-    ) -> Result<Vec<Todo>> {
+    ) -> Result<VersionedTodos> {
         let user_id = context_caller_pure(context)?;
         let day = |scalar: Option<DateScalar>| scalar.map(|scalar| scalar.0);
         let dates = dates_pure(day(date), day(start_date), day(end_date))?;
         let todos = service_pure(context).todos(user_id, dates).await?;
-        Ok(todos.into_iter().map(todo_pure).collect())
+        Ok(VersionedTodos {
+            version: todos.version,
+            data: todos.data.into_iter().map(todo_pure).collect(),
+        })
     }
 }
 
@@ -138,34 +150,42 @@ impl Mutation {
     async fn create_todo(
         &self,
         context: &Context<'_>,
+        version: i32,
         text: String,
         assigned_date: DateScalar,
         position: Option<i32>,
     ) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let todo = service_pure(context)
-            .create(user_id, text, assigned_date.0, position)
+            .create(edit, text, assigned_date.0, position)
             .await?;
         Ok(todo_pure(todo))
     }
 
-    async fn update_todo_text(&self, context: &Context<'_>, id: i32, text: String) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+    async fn update_todo_text(
+        &self,
+        context: &Context<'_>,
+        version: i32,
+        id: i32,
+        text: String,
+    ) -> Result<Todo> {
+        let edit = context_edit_pure(context, version)?;
         Ok(todo_pure(
-            service_pure(context).update_text(user_id, id, text).await?,
+            service_pure(context).update_text(edit, id, text).await?,
         ))
     }
 
     async fn update_todo_position(
         &self,
         context: &Context<'_>,
+        version: i32,
         id: i32,
         position: i32,
     ) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         Ok(todo_pure(
             service_pure(context)
-                .update_position(user_id, id, position)
+                .update_position(edit, id, position)
                 .await?,
         ))
     }
@@ -173,44 +193,42 @@ impl Mutation {
     async fn update_todo_assigned_date(
         &self,
         context: &Context<'_>,
+        version: i32,
         id: i32,
         to_date: DateScalar,
     ) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         Ok(todo_pure(
             service_pure(context)
-                .update_date(user_id, id, to_date.0)
+                .update_date(edit, id, to_date.0)
                 .await?,
         ))
     }
 
-    async fn complete_todo(&self, context: &Context<'_>, id: i32) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+    async fn complete_todo(&self, context: &Context<'_>, version: i32, id: i32) -> Result<Todo> {
+        let edit = context_edit_pure(context, version)?;
         Ok(todo_pure(
-            service_pure(context)
-                .set_completed(user_id, id, true)
-                .await?,
+            service_pure(context).set_completed(edit, id, true).await?,
         ))
     }
 
-    async fn uncomplete_todo(&self, context: &Context<'_>, id: i32) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+    async fn uncomplete_todo(&self, context: &Context<'_>, version: i32, id: i32) -> Result<Todo> {
+        let edit = context_edit_pure(context, version)?;
         Ok(todo_pure(
-            service_pure(context)
-                .set_completed(user_id, id, false)
-                .await?,
+            service_pure(context).set_completed(edit, id, false).await?,
         ))
     }
 
     async fn delete_todo(
         &self,
         context: &Context<'_>,
+        version: i32,
         id: i32,
         delete_all_future: Option<bool>,
     ) -> Result<MessageResult> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         service_pure(context)
-            .delete(user_id, id, delete_all_future == Some(true))
+            .delete(edit, id, delete_all_future == Some(true))
             .await?;
         Ok(MessageResult {
             message: messages::TODO_DELETED.to_owned(),
@@ -220,14 +238,15 @@ impl Mutation {
     async fn complete_virtual_todo(
         &self,
         context: &Context<'_>,
+        version: i32,
         recurring_todo_id: i32,
         instance_date: DateScalar,
     ) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         Ok(todo_pure(
             service_pure(context)
-                .complete_instance(user_id, instance)
+                .complete_instance(edit, instance)
                 .await?,
         ))
     }
@@ -235,15 +254,16 @@ impl Mutation {
     async fn update_virtual_todo_text(
         &self,
         context: &Context<'_>,
+        version: i32,
         recurring_todo_id: i32,
         instance_date: DateScalar,
         text: String,
     ) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         Ok(todo_pure(
             service_pure(context)
-                .update_instance_text(user_id, instance, text)
+                .update_instance_text(edit, instance, text)
                 .await?,
         ))
     }
@@ -251,14 +271,15 @@ impl Mutation {
     async fn update_virtual_todo_position(
         &self,
         context: &Context<'_>,
+        version: i32,
         recurring_todo_id: i32,
         instance_date: DateScalar,
         position: i32,
     ) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         let todo = service_pure(context)
-            .update_instance_position(user_id, instance, position)
+            .update_instance_position(edit, instance, position)
             .await?;
         Ok(todo_pure(todo))
     }
@@ -266,14 +287,15 @@ impl Mutation {
     async fn update_virtual_todo_assigned_date(
         &self,
         context: &Context<'_>,
+        version: i32,
         recurring_todo_id: i32,
         instance_date: DateScalar,
         to_date: DateScalar,
     ) -> Result<Todo> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         let todo = service_pure(context)
-            .update_instance_date(user_id, instance, to_date.0)
+            .update_instance_date(edit, instance, to_date.0)
             .await?;
         Ok(todo_pure(todo))
     }
@@ -281,15 +303,16 @@ impl Mutation {
     async fn delete_virtual_todo(
         &self,
         context: &Context<'_>,
+        version: i32,
         recurring_todo_id: i32,
         instance_date: DateScalar,
         delete_all_future: Option<bool>,
     ) -> Result<MessageResult> {
-        let user_id = context_caller_pure(context)?;
+        let edit = context_edit_pure(context, version)?;
         let instance = instance_pure(recurring_todo_id, instance_date);
         let all_future = delete_all_future == Some(true);
         service_pure(context)
-            .delete_instance(user_id, instance, all_future)
+            .delete_instance(edit, instance, all_future)
             .await?;
         Ok(MessageResult {
             message: messages::VIRTUAL_TODO_DELETED.to_owned(),

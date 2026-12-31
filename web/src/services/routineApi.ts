@@ -1,5 +1,6 @@
 import { request } from './api';
 import type {
+  Versioned,
   Routine,
   RoutineDetail,
   RoutineStep,
@@ -12,89 +13,120 @@ import type {
 } from '../types';
 
 export const routineApi = {
-  getAllRoutines(): Promise<Routine[]> {
+  getAllRoutines(): Promise<Versioned<Routine[]>> {
     return request('routines');
   },
 
-  getRoutineDetail(id: number): Promise<RoutineDetail> {
+  getRoutineDetail(id: number): Promise<Versioned<RoutineDetail>> {
     return request('routine', { id });
   },
 
-  createRoutine(name: string): Promise<Routine> {
-    return request('createRoutine', { name });
+  createRoutine(version: number, name: string): Promise<Routine> {
+    return request('createRoutine', { version, name });
   },
 
-  updateRoutineName(id: number, name: string): Promise<Routine> {
-    return request('updateRoutineName', { id, name });
+  updateRoutineName(version: number, id: number, name: string): Promise<Routine> {
+    return request('updateRoutineName', { version, id, name });
   },
 
-  deleteRoutine(id: number): Promise<{ message: string }> {
-    return request('deleteRoutine', {
-      id,
-    });
+  deleteRoutine(version: number, id: number): Promise<{ message: string }> {
+    return request('deleteRoutine', { version, id });
   },
 
-  createStep(routineId: number, text: string, notes?: string): Promise<RoutineStep> {
-    return request('createRoutineStep', { routineId, text, notes });
+  createStep(
+    version: number,
+    routineId: number,
+    text: string,
+    notes?: string
+  ): Promise<RoutineStep> {
+    return request('createRoutineStep', { version, routineId, text, notes });
   },
 
-  updateStepText(routineId: number, stepId: number, text: string): Promise<RoutineStep> {
-    return request('updateRoutineStepText', { routineId, stepId, text });
+  updateStepText(
+    version: number,
+    routineId: number,
+    stepId: number,
+    text: string
+  ): Promise<RoutineStep> {
+    return request('updateRoutineStepText', { version, routineId, stepId, text });
   },
 
-  updateStepNotes(routineId: number, stepId: number, notes: string | null): Promise<RoutineStep> {
-    return request('updateRoutineStepNotes', { routineId, stepId, notes });
+  updateStepNotes(
+    version: number,
+    routineId: number,
+    stepId: number,
+    notes: string | null
+  ): Promise<RoutineStep> {
+    return request('updateRoutineStepNotes', { version, routineId, stepId, notes });
   },
 
-  updateStepPosition(routineId: number, stepId: number, position: number): Promise<RoutineStep> {
-    return request('updateRoutineStepPosition', { routineId, stepId, position });
+  updateStepPosition(
+    version: number,
+    routineId: number,
+    stepId: number,
+    position: number
+  ): Promise<RoutineStep> {
+    return request('updateRoutineStepPosition', { version, routineId, stepId, position });
   },
 
-  deleteStep(routineId: number, stepId: number): Promise<{ message: string }> {
-    return request('deleteRoutineStep', { routineId, stepId });
+  deleteStep(version: number, routineId: number, stepId: number): Promise<{ message: string }> {
+    return request('deleteRoutineStep', { version, routineId, stepId });
   },
 
-  setSchedules(routineId: number, schedules: ScheduleEntry[]): Promise<RoutineSchedule[]> {
-    return request('setRoutineSchedules', { routineId, schedules });
+  setSchedules(
+    version: number,
+    routineId: number,
+    schedules: ScheduleEntry[]
+  ): Promise<RoutineSchedule[]> {
+    return request('setRoutineSchedules', { version, routineId, schedules });
   },
 
-  getPendingPrompts(): Promise<PendingRoutinePrompt[]> {
+  getPendingPrompts(): Promise<Versioned<PendingRoutinePrompt[]>> {
     return request('pendingRoutinePrompts');
   },
 
-  dismissPrompt(routineId: number): Promise<{ message: string }> {
-    return request('dismissRoutinePrompt', { routineId });
+  dismissPrompt(version: number, routineId: number): Promise<{ message: string }> {
+    return request('dismissRoutinePrompt', { version, routineId });
   },
 
-  quickCompleteRoutine(routineId: number, completedStepIds?: number[]): Promise<RoutineCompletion> {
-    return request('quickCompleteRoutine', { routineId, completedStepIds });
+  quickCompleteRoutine(
+    version: number,
+    routineId: number,
+    completedStepIds?: number[]
+  ): Promise<RoutineCompletion> {
+    return request('quickCompleteRoutine', { version, routineId, completedStepIds });
   },
 
-  startRoutine(routineId: number): Promise<RoutineCompletion> {
-    return request('startRoutine', { routineId });
+  startRoutine(version: number, routineId: number): Promise<RoutineCompletion> {
+    return request('startRoutine', { version, routineId });
   },
 
-  getActiveExecution(routineId: number): Promise<RoutineCompletion | null> {
+  getActiveExecution(routineId: number): Promise<Versioned<RoutineCompletion | null>> {
     return request('activeRoutineExecution', { routineId });
   },
 
   completeStep(
+    version: number,
     completionId: number,
     stepId: number,
     action: 'complete' | 'skip'
   ): Promise<RoutineStepCompletion> {
-    return request('completeRoutineStep', { completionId, stepId, action });
+    return request('completeRoutineStep', { version, completionId, stepId, action });
   },
 
-  finishExecution(completionId: number): Promise<RoutineCompletion> {
-    return request('finishRoutineExecution', { completionId });
+  finishExecution(version: number, completionId: number): Promise<RoutineCompletion> {
+    return request('finishRoutineExecution', { version, completionId });
   },
 
-  abandonExecution(completionId: number): Promise<RoutineCompletion> {
-    return request('abandonRoutineExecution', { completionId });
+  abandonExecution(version: number, completionId: number): Promise<RoutineCompletion> {
+    return request('abandonRoutineExecution', { version, completionId });
   },
 
-  getAnalytics(routineId: number, startDate: string, endDate: string): Promise<RoutineAnalytics> {
+  getAnalytics(
+    routineId: number,
+    startDate: string,
+    endDate: string
+  ): Promise<Versioned<RoutineAnalytics>> {
     return request('routineAnalytics', { routineId, startDate, endDate });
   },
 };

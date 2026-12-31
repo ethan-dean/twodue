@@ -138,6 +138,10 @@ impl World {
         *self.state().counts.entry(name.to_owned()).or_insert(0) += 1;
     }
 
+    pub fn counted(&self, name: &str) -> u64 {
+        self.state().counts.get(name).copied().unwrap_or(0)
+    }
+
     pub fn fails(&self, name: &str, rate: impl Fn(&FaultRates) -> u64) -> bool {
         let mut state = self.state();
         let percent = rate(&state.rates);

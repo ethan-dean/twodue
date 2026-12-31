@@ -7,7 +7,7 @@ import type {
   RoutineDetail,
   RoutineStep,
 } from '../types';
-import { byNamePure, numberedPure } from '../utils/ordering';
+import { byNamePure, numberedPure, sortedPure } from '../utils/ordering';
 import type { Next } from './ledger';
 
 export type StepAction = 'complete' | 'skip';
@@ -130,3 +130,69 @@ export const stepDonePure = (
     skippedSteps: stepCompletions.filter(step => step.status === 'SKIPPED').length,
   });
 };
+
+export const INDEX = 'routines';
+export const PROMPTS = 'prompts';
+const DETAIL = 'routine';
+const EXECUTION = 'execution';
+
+export const detailPartPure = (id: number): string => `${DETAIL} ${id}`;
+
+export const executionPartPure = (id: number): string => `${EXECUTION} ${id}`;
+
+export const partKindPure = (part: string): { kind: string; id: number } => {
+  const [kind, id] = part.split(' ');
+  return { kind, id: Number(id) };
+};
+
+export const partsPure = ({ prompts, details, executions }: Routines): string[] => [
+  INDEX,
+  ...(prompts.length > 0 ? [PROMPTS] : []),
+  ...[...details.keys()].map(detailPartPure),
+  ...[...executions.keys()].map(executionPartPure),
+];
+
+const detailContentPure = (detail: Detail | undefined): unknown =>
+  detail && [
+    detail.name,
+    sortedPure(detail.steps).map(({ id, text, notes }) => [id, text, notes]),
+    detail.schedules.map(({ dayOfWeek, promptTime }) => [dayOfWeek, promptTime]),
+  ];
+
+const statusesPure = (execution: RoutineCompletion, others: RoutineCompletion): unknown => {
+  const ids = others.stepCompletions.map(step => step.stepId);
+  return execution.stepCompletions
+    .filter(step => ids.includes(step.stepId))
+    .sort((first, second) => first.stepId - second.stepId)
+    .map(({ stepId, status }) => [stepId, status]);
+};
+
+const isSameExecutionPure = (
+  before: RoutineCompletion | null,
+  after: RoutineCompletion | null
+): boolean => {
+  if (!before || !after) return before === after;
+  const isSameRun = before.id === after.id;
+  const [first, second] = [statusesPure(before, after), statusesPure(after, before)];
+  return isSameRun && JSON.stringify(first) === JSON.stringify(second);
+};
+
+export const isSamePartPure = (before: Routines, after: Routines, part: string): boolean => {
+  const { kind, id } = partKindPure(part);
+  if (kind === PROMPTS) return true;
+  if (kind === EXECUTION) {
+    return isSameExecutionPure(before.executions.get(id) ?? null, after.executions.get(id) ?? null);
+  }
+  const contentPure = (state: Routines): unknown =>
+    kind === DETAIL
+      ? detailContentPure(state.details.get(id))
+      : state.routines.map(routine => [routine.id, routine.name, routine.stepCount]);
+  return JSON.stringify(contentPure(before)) === JSON.stringify(contentPure(after));
+};
+
+export const promptsReadPure = (state: Routines, prompts: PendingRoutinePrompt[]): Routines => ({
+  ...state,
+  prompts: prompts.filter(({ routineId }) =>
+    state.prompts.some(prompt => prompt.routineId === routineId)
+  ),
+});

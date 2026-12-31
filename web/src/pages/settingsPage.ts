@@ -1,5 +1,6 @@
 import { accentColorPicker } from '../components/accentColorPicker';
 import { dataSettings } from '../components/dataSettings';
+import { syncIcon } from '../components/header';
 import { settingButton, settingItem } from '../components/setting';
 import { timezoneSelector } from '../components/timezoneSelector';
 import { element } from '../core/element';
@@ -74,7 +75,7 @@ const settingsHeader = (): HTMLElement =>
           { class: 'btn-icon', title: 'Back to Todos', on: { click: () => navigate('/app') } },
           icon('arrowLeft', 24)
         ),
-        element('h1', {}, 'Settings')
+        element('h1', {}, 'Settings', syncIcon())
       )
     )
   );

@@ -97,22 +97,6 @@ async fn items(
     events.stays_quiet().await;
 }
 
-pub async fn simultaneous_names(api: Arc<Api>) {
-    let session = api.user("names").await;
-    let calls = (0..8).map(|_| session.call("createLaterList", json!({ "listName": "one" })));
-    let lists = futures::future::join_all(calls).await;
-    assert!(
-        lists.iter().filter(|reply| reply.is_ok()).count() == 1,
-        "{lists:?}"
-    );
-    let calls = (0..8).map(|_| session.call("createRoutine", json!({ "name": "one" })));
-    let routines = futures::future::join_all(calls).await;
-    assert!(
-        routines.iter().filter(|reply| reply.is_ok()).count() == 1,
-        "{routines:?}"
-    );
-}
-
 pub async fn refusals(api: Arc<Api>) {
     let session = api.user("listrefusals").await;
     let list = session

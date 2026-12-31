@@ -15,10 +15,11 @@ use crate::clients::execute::execute;
 use crate::clients::generate::{Foreign, MISSING_ID, Scene, ZONES, random_operation};
 use crate::cluster::chaos::maybe_strike;
 use crate::cluster::{COPIES, Cluster};
+use crate::engine::database::CONFLICT;
 use crate::engine::random::Random;
 use crate::engine::world::Group;
 use crate::models::account::{AccountOperation, Secret};
-use crate::models::kit::Window;
+use crate::models::kit::{Id, Window};
 use crate::models::todos::Change;
 use crate::models::user::{Moment, Notice, Operation, UserState};
 use crate::models::{
@@ -55,26 +56,29 @@ pub fn snapshot(cluster: &Cluster, email: &str) -> (Option<i32>, UserState) {
     (user_id, state)
 }
 
-fn notice_pure(kind: usize, event: &OutboxEvent) -> (Notice, Option<i32>, i32, DateTime<Utc>) {
+fn notice_pure(kind: usize, event: &OutboxEvent) -> (Notice, i32, DateTime<Utc>) {
     let readable = "events are readable";
     match kind {
         0 => {
             let event: TodoEvent = serde_json::from_str(&event.payload).expect(readable);
             let change = match event.change {
-                TodoChange::Todos(date) => Change::Day(date),
+                TodoChange::Todos(dates) => Change::Days(dates),
                 TodoChange::Recurring => Change::Series,
             };
-            (Notice::Todos(change), None, event.user_id, event.at)
+            let notice = Notice::Todos(event.version, change);
+            (notice, event.user_id, event.at)
         }
         1 => {
             let event: ListEvent = serde_json::from_str(&event.payload).expect(readable);
-            let notice = Notice::List(None, format!("{:?}", event.action));
-            (notice, Some(event.list_id), event.user_id, event.at)
+            let id = event.list_id.map(Id::Known);
+            let notice = Notice::List(event.version, id, event.action);
+            (notice, event.user_id, event.at)
         }
         _ => {
             let event: RoutineEvent = serde_json::from_str(&event.payload).expect(readable);
-            let notice = Notice::Routine(None, format!("{:?}", event.action));
-            (notice, Some(event.routine_id), event.user_id, event.at)
+            let id = event.routine_id.map(Id::Known);
+            let notice = Notice::Routine(event.version, id, event.action);
+            (notice, event.user_id, event.at)
         }
     }
 }
@@ -90,6 +94,31 @@ fn operation_name_pure(operation: &Operation) -> String {
         .nth(1)
         .map_or(text.len(), |(end, _)| end);
     text[..end].to_owned()
+}
+
+fn choose_versions(random: &mut Random, state: &UserState, operations: &mut [Operation]) {
+    let mut next = [
+        state.todos.version + 1,
+        state.lists.version + 1,
+        state.routines.version + 1,
+    ];
+    let is_sequential = random.chance(60);
+    for operation in operations {
+        let (version, next) = match operation {
+            Operation::Todos(_, version) => (version, &mut next[0]),
+            Operation::Lists(_, version) => (version, &mut next[1]),
+            Operation::Routines(_, version) => (version, &mut next[2]),
+            _ => continue,
+        };
+        *version = match random.below(100) {
+            0..=3 => *next - 1,
+            4..=6 => i32::try_from(random.between(-1, i64::from(*next))).expect("it is small"),
+            7..=9 => *next + 1,
+            10 => *random.pick(&[i32::MIN, i32::MAX, 0]),
+            _ => *next,
+        };
+        *next += i32::from(is_sequential);
+    }
 }
 
 fn next_midnight_pure(now: DateTime<Utc>, zone: Tz) -> DateTime<Utc> {
@@ -132,23 +161,24 @@ impl Client {
         ]
     }
 
-    fn notices(&self, counts: [usize; 3], window: &Window) -> Vec<(Notice, Option<i32>)> {
+    fn notices(&self, counts: [usize; 3], start: DateTime<Utc>) -> Vec<Notice> {
         let databases = &self.cluster.databases;
         let histories = [
             databases.todos.history_from(counts[0]),
             databases.lists.history_from(counts[1]),
             databases.routines.history_from(counts[2]),
         ];
+        let now = self.cluster.world.state().now;
         let mut notices = Vec::new();
         for (kind, history) in histories.iter().enumerate() {
             for event in history
                 .iter()
                 .filter(|event| Some(event.user_id) == self.user_id)
             {
-                let (notice, id, user_id, at) = notice_pure(kind, event);
+                let (notice, user_id, at) = notice_pure(kind, event);
                 assert!(user_id == event.user_id);
-                assert!((window.start..=window.end).contains(&at));
-                notices.push((notice, id));
+                assert!((start..=now).contains(&at));
+                notices.push(notice);
             }
         }
         notices
@@ -267,6 +297,7 @@ impl Client {
         let start = world.state().now;
         let id_first_new = world.state().id_next;
         let counts = self.counts_pure();
+        let conflicts = world.counted(CONFLICT);
         world.record(|| format!("{} batch {operations:?}", self.email));
         let user_id = self.user_id.unwrap_or(MISSING_ID);
         let before = self.possible_zones();
@@ -311,9 +342,10 @@ impl Client {
             before: previous,
             after: self.state.clone(),
             operations: operations.into_iter().zip(outcomes).collect(),
-            notices: self.notices(counts, &window),
+            notices: self.notices(counts, start),
             moments,
             window,
+            is_database_failing: world.counted(CONFLICT) > conflicts,
         };
         if let Err(reason) = check_pure(&batch) {
             panic!("{} differs from the reference model\n{reason}", self.email);
@@ -425,6 +457,7 @@ impl Client {
                 operations.push(copy);
                 operations.truncate(3);
             }
+            choose_versions(random, &self.state, &mut operations);
             self.perform(operations).await;
         }
         self.travel().await;

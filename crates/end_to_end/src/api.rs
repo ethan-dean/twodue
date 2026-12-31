@@ -1,4 +1,5 @@
 use chrono::{DateTime, NaiveDate, Utc};
+use foundation::fault::CONFLICT_MESSAGE;
 use foundation::ports::Clock;
 use foundation::real::SystemClock;
 use serde_json::{Value, json};
@@ -164,6 +165,7 @@ impl Api {
             user_id: login["user"]["id"].as_i64().expect("an id"),
             email,
             today: now().with_timezone(&zone).date_naive(),
+            versions: Arc::default(),
         }
     }
 
@@ -182,6 +184,33 @@ pub fn token_pure(email: &Value) -> String {
     token.expect("links end with a token").to_owned()
 }
 
+#[derive(Clone, Copy)]
+enum Area {
+    Todos,
+    Lists,
+    Routines,
+}
+
+type Versions = [tokio::sync::Mutex<Option<i64>>; 3];
+
+fn area_pure(operation: &str) -> Option<Area> {
+    if operation.contains("aterList") {
+        return Some(Area::Lists);
+    }
+    if operation.contains("outine") {
+        return Some(Area::Routines);
+    }
+    (operation == "todos" || operation.contains("Todo")).then_some(Area::Todos)
+}
+
+fn area_read_pure(area: Area) -> (&'static str, Value) {
+    match area {
+        Area::Todos => ("todos", json!({ "date": "2001-01-01" })),
+        Area::Lists => ("laterLists", json!({})),
+        Area::Routines => ("routines", json!({})),
+    }
+}
+
 #[derive(Clone)]
 pub struct Session {
     pub api: Arc<Api>,
@@ -189,11 +218,73 @@ pub struct Session {
     pub user_id: i64,
     pub email: String,
     pub today: NaiveDate,
+    versions: Arc<Versions>,
 }
 
 impl Session {
-    pub async fn call(&self, operation: &str, arguments: Value) -> Result<Value, Problem> {
+    pub fn on_another_device(&self) -> Self {
+        Self {
+            versions: Arc::default(),
+            ..self.clone()
+        }
+    }
+
+    pub async fn raw(&self, operation: &str, arguments: Value) -> Result<Value, Problem> {
         self.api.call(Some(&self.token), operation, arguments).await
+    }
+
+    async fn read(&self, area: Area, name: &str, arguments: Value) -> Result<Value, Problem> {
+        let read = self.raw(name, arguments).await?;
+        let version = read["version"].as_i64().expect("reads have a version");
+        let mut known = self.versions[area as usize].lock().await;
+        *known = (*known).max(Some(version));
+        Ok(read["data"].clone())
+    }
+
+    async fn known_version(&self, area: Area, known: Option<i64>) -> Result<i64, Problem> {
+        if let Some(version) = known {
+            return Ok(version);
+        }
+        let (name, arguments) = area_read_pure(area);
+        let read = self.raw(name, arguments).await?;
+        Ok(read["version"].as_i64().expect("reads have a version"))
+    }
+
+    async fn edit(&self, area: Area, name: &str, mut arguments: Value) -> Result<Value, Problem> {
+        let mut known = self.versions[area as usize].lock().await;
+        let version = self.known_version(area, *known).await? + 1;
+        arguments["version"] = json!(version);
+        *known = None;
+        let outcome = self.raw(name, arguments).await;
+        match &outcome {
+            Ok(_) => *known = Some(version),
+            Err(problem) if problem.code == "BAD_REQUEST" => *known = Some(version - 1),
+            Err(_) => {}
+        }
+        outcome
+    }
+
+    pub async fn call(&self, operation: &str, arguments: Value) -> Result<Value, Problem> {
+        let Some(area) = area_pure(operation) else {
+            if operation == "importData" {
+                for known in self.versions.iter() {
+                    *known.lock().await = None;
+                }
+            }
+            return self.raw(operation, arguments).await;
+        };
+        let (_, field) = self.api.schema.operation_pure(operation);
+        if field.arguments.contains_key("version") {
+            return self.edit(area, operation, arguments).await;
+        }
+        self.read(area, operation, arguments).await
+    }
+
+    pub async fn conflicts(&self, operation: &str, arguments: Value) {
+        let problem = self.raw(operation, arguments).await;
+        let problem = problem.expect_err("the version is wrong");
+        assert!(problem.code == "CONFLICT", "{operation}: {problem:?}");
+        assert!(problem.message == CONFLICT_MESSAGE, "{problem:?}");
     }
 
     pub async fn ok(&self, operation: &str, arguments: Value) -> Value {

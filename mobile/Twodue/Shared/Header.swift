@@ -1,11 +1,32 @@
 import SwiftUI
 import TwodueKit
 
+struct SyncMark: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.notices.isSyncShown {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .offset(x: 24)
+                .allowsHitTesting(false)
+                .accessibilityLabel("Synced")
+                .accessibilityIdentifier("sync")
+        }
+    }
+}
+
 struct HeaderTitle: View {
     let title: String
     var rename: (() -> Void)?
 
     var body: some View {
+        name.overlay(alignment: .trailing) { SyncMark() }
+    }
+
+    @ViewBuilder private var name: some View {
         if let rename {
             Button(action: rename) {
                 HStack(spacing: 4) {

@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use foundation::fault::Fault;
+use foundation::version::VersionedTransaction;
 
 use crate::analytics::Range;
 use crate::model::{Execution, Routine, RoutineEvent, Schedule, Step, StepCompletion};
@@ -12,7 +13,7 @@ pub trait RoutinesStore: Send + Sync {
 }
 
 #[async_trait]
-pub trait RoutinesTransaction: Send {
+pub trait RoutinesTransaction: VersionedTransaction {
     async fn routines(&mut self) -> Result<Vec<Routine>, Fault>;
     async fn routine(&mut self, id: i32) -> Result<Option<Routine>, Fault>;
     async fn insert_routines(&mut self, names: Vec<String>) -> Result<Vec<i32>, Fault>;

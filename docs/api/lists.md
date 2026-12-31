@@ -1,7 +1,7 @@
 # lists
 
 ## Operations
-All events are `LATER_LIST_CHANGED` with the action shown and the list id.
+All events are `LATER_LIST_CHANGED` with the action shown and the list id. An import sends one `LIST_CREATED` without an id.
 
 | REST | GraphQL | Action | Errors |
 |---|---|---|---|

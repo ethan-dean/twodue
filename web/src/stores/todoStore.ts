@@ -3,16 +3,18 @@ import { eventService } from '../services/eventService';
 import { todoApi } from '../services/todoApi';
 import { EventType, type EventMessage, type Todo, type ViewMode } from '../types';
 import { addDaysPure, rangePure, today, viewDaysPure, type Day } from '../utils/days';
+import { phrasePure } from '../utils/recurrence';
 import { isMobileWidth } from '../utils/width';
 import { Keys } from './keys';
-import type { Change, Next } from './ledger';
-import { Store } from './store';
+import type { Change, Next, Reading } from './ledger';
+import { readingPure, Store } from './store';
 import {
   addedPure,
   dropPure,
   emptiedPure,
   fetchedPure,
   findTodoPure,
+  isSameDayPure,
   keptPure,
   newTodoPure,
   recurrenceEndedPure,
@@ -51,30 +53,40 @@ const aroundPure = (selected: Day, mode: ViewMode, steps: number): Range => {
 };
 
 const send = {
-  text: (todo: Todo, text: string): Promise<Todo> =>
+  text: (version: number, todo: Todo, text: string): Promise<Todo> =>
     todo.id !== null
-      ? todoApi.updateTodoText(todo.id, text)
-      : todoApi.updateVirtualTodoText(todo.recurringTodoId!, todo.instanceDate, text),
+      ? todoApi.updateTodoText(version, todo.id, text)
+      : todoApi.updateVirtualTodoText(version, todo.recurringTodoId!, todo.instanceDate, text),
 
-  position: (todo: Todo, index: number): Promise<Todo> =>
+  position: (version: number, todo: Todo, index: number): Promise<Todo> =>
     todo.id !== null
-      ? todoApi.updateTodoPosition(todo.id, index)
-      : todoApi.updateVirtualTodoPosition(todo.recurringTodoId!, todo.instanceDate, index),
+      ? todoApi.updateTodoPosition(version, todo.id, index)
+      : todoApi.updateVirtualTodoPosition(version, todo.recurringTodoId!, todo.instanceDate, index),
 
-  day: (todo: Todo, day: Day): Promise<Todo> =>
+  day: (version: number, todo: Todo, day: Day): Promise<Todo> =>
     todo.id !== null
-      ? todoApi.updateTodoAssignedDate(todo.id, day)
-      : todoApi.updateVirtualTodoAssignedDate(todo.recurringTodoId!, todo.instanceDate, day),
+      ? todoApi.updateTodoAssignedDate(version, todo.id, day)
+      : todoApi.updateVirtualTodoAssignedDate(
+          version,
+          todo.recurringTodoId!,
+          todo.instanceDate,
+          day
+        ),
 
-  completion: (todo: Todo): Promise<Todo> =>
+  completion: (version: number, todo: Todo): Promise<Todo> =>
     todo.id !== null
-      ? todoApi.completeTodo(todo.id)
-      : todoApi.completeVirtualTodo(todo.recurringTodoId!, todo.instanceDate),
+      ? todoApi.completeTodo(version, todo.id)
+      : todoApi.completeVirtualTodo(version, todo.recurringTodoId!, todo.instanceDate),
 
-  deletion: (todo: Todo, deleteAllFuture: boolean): Promise<unknown> =>
+  deletion: (version: number, todo: Todo, deleteAllFuture: boolean): Promise<unknown> =>
     todo.id !== null
-      ? todoApi.deleteTodo(todo.id, deleteAllFuture)
-      : todoApi.deleteVirtualTodo(todo.recurringTodoId!, todo.instanceDate, deleteAllFuture),
+      ? todoApi.deleteTodo(version, todo.id, deleteAllFuture)
+      : todoApi.deleteVirtualTodo(
+          version,
+          todo.recurringTodoId!,
+          todo.instanceDate,
+          deleteAllFuture
+        ),
 };
 
 class TodoStore extends Store<Todos> {
@@ -85,11 +97,12 @@ class TodoStore extends Store<Todos> {
   readonly moving = new State<string | null>(null);
   private readonly keys = new Keys();
   private readonly saved = new Map<string, Todo>();
-  private readonly readAt = new Map<Day, number>();
-  private readsStarted = 0;
 
   constructor() {
-    super(() => new Map());
+    super(() => new Map(), {
+      partsPure: todos => [...todos.keys()],
+      isSamePure: isSameDayPure,
+    });
   }
 
   start(): void {
@@ -99,14 +112,13 @@ class TodoStore extends Store<Todos> {
   listen(): void {
     const types = [EventType.TODOS_CHANGED, EventType.RECURRING_CHANGED];
     eventService.subscribe(types, message => this.receive(message));
-    eventService.onResume(() => void this.readAll());
+    eventService.onResume(() => this.ledger.readAgain());
   }
 
   override clear(): void {
     super.clear();
     this.keys.clear();
     this.saved.clear();
-    this.readAt.clear();
     this.moving.write(null);
     this.selectedDay.write(today());
   }
@@ -116,15 +128,15 @@ class TodoStore extends Store<Todos> {
   }
 
   todosOn(day: Day): ShownTodo[] {
-    return this.ledger.shown.read().get(day) ?? NONE;
+    return this.shown.read().get(day) ?? NONE;
   }
 
   find(key: string): ShownTodo | null {
-    return findTodoPure(this.ledger.shown.read(), key);
+    return findTodoPure(this.shown.read(), key);
   }
 
   isWaiting(): boolean {
-    const todos = this.ledger.shown.read();
+    const todos = this.shown.read();
     return this.visibleDays().some(day => !todos.has(day));
   }
 
@@ -145,8 +157,9 @@ class TodoStore extends Store<Todos> {
     const { key, number } = this.keys.next();
     const added = { ...newTodoPure(text, day, today(), number), key };
     return this.request({
+      parts: phrasePure(text).isRecurring ? null : [day],
       apply: todos => addedPure(todos, added),
-      send: () => todoApi.createTodo(text, day).then(this.confirm(key)),
+      send: (_, version) => todoApi.createTodo(version, text, day).then(this.confirm(key)),
     });
   }
 
@@ -154,8 +167,9 @@ class TodoStore extends Store<Todos> {
     const { number } = this.keys.next();
     this.edit(
       key,
+      phrasePure(text).isRecurring ? null : this.dayOf(key),
       todos => textChangedPure(todos, key, text, number),
-      todo => send.text(todo, text)
+      (todo, version) => send.text(version, todo, text)
     );
   }
 
@@ -163,8 +177,9 @@ class TodoStore extends Store<Todos> {
     const day = today();
     this.edit(
       key,
+      this.dayOf(key),
       todos => todoReorderedPure(todos, key, index, day),
-      todo => send.position(todo, index)
+      (todo, version) => send.position(version, todo, index)
     );
   }
 
@@ -172,8 +187,10 @@ class TodoStore extends Store<Todos> {
     const completedAt = isCompleted ? new Date().toISOString() : null;
     this.edit(
       key,
+      this.dayOf(key),
       todos => todoCompletionPure(todos, key, completedAt),
-      todo => (isCompleted ? send.completion(todo) : todoApi.uncompleteTodo(todo.id!))
+      (todo, version) =>
+        isCompleted ? send.completion(version, todo) : todoApi.uncompleteTodo(version, todo.id!)
     );
   }
 
@@ -181,13 +198,14 @@ class TodoStore extends Store<Todos> {
     if (this.find(key)?.assignedDate === day) return;
     this.edit(
       key,
+      [...this.dayOf(key), day],
       todos => todoMovedPure(todos, key, day),
-      todo => send.day(todo, day)
+      (todo, version) => send.day(version, todo, day)
     );
   }
 
   drop(activeKey: string, overKey: string): void {
-    const drop = dropPure(this.ledger.shown.read(), activeKey, overKey);
+    const drop = dropPure(this.shown.read(), activeKey, overKey);
     if (drop?.kind === 'move') this.move(drop.key, drop.day);
     if (drop?.kind === 'reorder') this.updatePosition(drop.key, drop.index);
   }
@@ -196,17 +214,23 @@ class TodoStore extends Store<Todos> {
     const removed = deleteAllFuture ? recurrenceEndedPure : todoRemovedPure;
     const shown = this.find(key);
     this.change({
+      parts: deleteAllFuture ? null : this.dayOf(key),
       apply: todos => removed(todos, key),
-      send: settled => {
+      send: (settled, version) => {
         const todo = this.latest(settled, key, shown);
-        return todo && send.deletion(todo, deleteAllFuture).then(() => todos => todos);
+        return todo && send.deletion(version, todo, deleteAllFuture).then(() => todos => todos);
       },
     });
   }
 
-  protected async readAll(): Promise<void> {
+  protected base(): string[] {
     const { first, last } = this.around(STEPS_PRELOADED);
-    await this.read(this.reading('view', first, last));
+    return rangePure(first, last);
+  }
+
+  protected readings(days: string[]): Reading<Todos>[] {
+    const ordered = [...days].sort();
+    return [this.reading('days', ordered[0], ordered[ordered.length - 1])];
   }
 
   protected override request(change: Change<Todos>): Promise<void> {
@@ -214,13 +238,23 @@ class TodoStore extends Store<Todos> {
     return super.request(change);
   }
 
-  private edit(key: string, apply: Next<Todos>, request: (todo: Todo) => Promise<Todo>): void {
+  private dayOf(key: string): Day[] {
+    const todo = this.find(key);
+    return todo ? [todo.assignedDate] : [];
+  }
+
+  private edit(
+    key: string,
+    parts: Day[] | null,
+    apply: Next<Todos>,
+    request: (todo: Todo, version: number) => Promise<Todo>
+  ): void {
     const shown = this.find(key);
-    const send: Change<Todos>['send'] = settled => {
+    const send: Change<Todos>['send'] = (settled, version) => {
       const todo = this.latest(settled, key, shown);
-      return todo && request(todo).then(this.confirm(key));
+      return todo && request(todo, version).then(this.confirm(key));
     };
-    this.change({ apply, send });
+    this.change({ parts, apply, send });
   }
 
   private latest(settled: Todos, key: string, shown: Todo | null): Todo | null {
@@ -241,27 +275,19 @@ class TodoStore extends Store<Todos> {
     return aroundPure(this.selectedDay.read(), this.viewMode.read(), steps);
   }
 
-  private reading(key: string, first: Day, last: Day) {
-    let order = 0;
-    return {
+  private reading(key: string, first: Day, last: Day): Reading<Todos> {
+    const days = rangePure(first, last);
+    return readingPure(
       key,
-      fetch: () => {
-        this.readsStarted += 1;
-        order = this.readsStarted;
-        return todoApi.getTodosForDateRange(first, last);
-      },
-      apply: (todos: Todos, fetched: Todo[]): Todos => {
-        const days = rangePure(first, last).filter(day => (this.readAt.get(day) ?? 0) < order);
-        for (const day of days) this.readAt.set(day, order);
-        const keyed = this.keys.keyed(fetched, serverKeyPure);
-        return this.keep(fetchedPure(todos, days, keyed));
-      },
-    };
+      days,
+      () => todoApi.getTodosForDateRange(first, last),
+      (todos, fetched) =>
+        this.keep(fetchedPure(todos, days, this.keys.keyed(fetched, serverKeyPure)))
+    );
   }
 
   private keep(todos: Todos): Todos {
     const { first, last } = this.around(STEPS_KEPT);
-    for (const day of this.readAt.keys()) if (day < first || day > last) this.readAt.delete(day);
     return keptPure(todos, first, last);
   }
 
@@ -270,16 +296,15 @@ class TodoStore extends Store<Todos> {
     const reading = this.reading('view', days[0], days[days.length - 1]);
     await this.load(() => this.read(reading, todos => emptiedPure(todos, days)));
     const { first, last } = this.around(STEPS_PRELOADED);
-    const todos = this.ledger.shown.read();
+    const todos = this.shown.read();
     if (rangePure(first, last).every(day => todos.has(day))) return;
     await this.preload(this.reading('nearby', first, last));
   }
 
-  private receive({ type, data }: EventMessage): void {
-    if (type === EventType.RECURRING_CHANGED) void this.readAll();
-    else if (data.date && this.ledger.shown.read().has(data.date)) {
-      void this.read(this.reading(data.date, data.date, data.date));
-    }
+  private receive({ type, version, data }: EventMessage): void {
+    const isNamed = (day: Day): boolean =>
+      type === EventType.RECURRING_CHANGED || (data.dates ?? []).includes(day);
+    this.ledger.hear({ version, isNamed });
   }
 }
 

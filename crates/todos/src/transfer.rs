@@ -6,12 +6,15 @@ use contracts::wire::{
 };
 use foundation::fault::Fault;
 use foundation::graphql::{format_instant_pure, parse_date_pure};
+use foundation::version::{Edit, raise_version};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tonic::{Request, Response, Status};
 
 use crate::day::{changed_pure, numbered_pure, sorted_pure};
-use crate::model::{Instance, Recurring, Todo, recurrence_from_name_pure, recurrence_name_pure};
+use crate::model::{
+    Instance, Recurring, Todo, TodoChange, recurrence_from_name_pure, recurrence_name_pure,
+};
 use crate::service::TodosService;
 use crate::store::NewRecurring;
 
@@ -182,7 +185,12 @@ impl Transfer<TodosData> for TodosService {
         if !created.is_empty() {
             transaction.insert_todos(created).await?;
         }
-        transaction.commit().await
+        let version = raise_version(transaction.as_mut()).await?;
+        let edit = Edit {
+            user_id: records.user_id,
+            version,
+        };
+        self.finish(transaction, edit, TodoChange::Recurring).await
     }
 }
 

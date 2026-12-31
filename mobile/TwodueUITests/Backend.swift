@@ -80,52 +80,59 @@ final class Backend {
         return today
     }
 
+    func read(_ query: String, _ field: String, _ variables: Json = [:]) async throws -> Json {
+        guard let answer = try await send(query, variables)[field] as? Json else {
+            throw TestFailure("the server returned no \(field)")
+        }
+        return answer
+    }
+
+    @discardableResult
+    func edit(_ mutation: String, _ values: String, returning fields: String) async throws -> Any? {
+        let area = try await read(versionQueryPure(mutation), "area")
+        guard let version = area["version"] as? Int else {
+            throw TestFailure("the server returned no version")
+        }
+        let list = "version: \(version + 1), \(values)"
+        return try await send("mutation { \(mutation)(\(list)) { \(fields) } }")[mutation]
+    }
+
     func todos(_ date: String) async throws -> [Json] {
-        let data = try await send(
-            "query ($date: Date) { todos(date: $date) { id text isCompleted } }", ["date": date])
-        return data["todos"] as? [Json] ?? []
+        let query = """
+            query ($date: Date!) {
+              todos(startDate: $date, endDate: $date) { data { id text isCompleted } }
+            }
+            """
+        return try await read(query, "todos", ["date": date])["data"] as? [Json] ?? []
     }
 
     func addTodo(_ text: String, _ date: String) async throws -> Int {
-        let data = try await send(
-            """
-            mutation ($text: String!, $date: Date!) {
-              createTodo(text: $text, assignedDate: $date) { id }
-            }
-            """,
-            ["text": text, "date": date]
-        )
-        return try idPure(data["createTodo"])
+        let values = #"text: "\#(text)", assignedDate: "\#(date)""#
+        return try idPure(await edit("createTodo", values, returning: "id"))
     }
 
     func addRoutine(_ name: String, steps: [String]) async throws -> Int {
-        let data = try await send(
-            "mutation ($name: String!) { createRoutine(name: $name) { id } }", ["name": name])
-        let id = try idPure(data["createRoutine"])
+        let id = try idPure(
+            await edit("createRoutine", #"name: "\#(name)""#, returning: "id"))
         for step in steps {
-            try await send(
-                """
-                mutation ($id: Int!, $text: String!) {
-                  createRoutineStep(routineId: $id, text: $text) { id }
-                }
-                """,
-                ["id": id, "text": step]
-            )
+            let values = #"routineId: \#(id), text: "\#(step)""#
+            try await edit("createRoutineStep", values, returning: "id")
         }
         return id
     }
 
     func schedulePromptNow(_ routineId: Int) async throws {
         let weekday = try weekdayPure(await today())
-        try await send(
-            """
-            mutation ($id: Int!, $schedules: [RoutineScheduleInput!]) {
-              setRoutineSchedules(routineId: $id, schedules: $schedules) { id }
-            }
-            """,
-            ["id": routineId, "schedules": [["dayOfWeek": weekday, "promptTime": "00:00:00"]]]
-        )
+        let schedule = #"{ dayOfWeek: \#(weekday), promptTime: "00:00:00" }"#
+        let values = "routineId: \(routineId), schedules: [\(schedule)]"
+        try await edit("setRoutineSchedules", values, returning: "id")
     }
+}
+
+private func versionQueryPure(_ mutation: String) -> String {
+    if mutation.contains("LaterList") { return "{ area: laterLists { version } }" }
+    if mutation.contains("Routine") { return "{ area: routines { version } }" }
+    return #"{ area: todos(startDate: "2000-01-01", endDate: "2000-01-01") { version } }"#
 }
 
 func idPure(_ value: Any?) throws -> Int {

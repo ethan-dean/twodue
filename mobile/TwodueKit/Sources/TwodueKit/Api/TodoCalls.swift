@@ -1,5 +1,5 @@
 enum TodoCalls {
-    static func todosPure(startDate: Day, endDate: Day) -> ApiCall<[Todo]> {
+    static func todosPure(startDate: Day, endDate: Day) -> ApiCall<Versioned<[Todo]>> {
         ApiCall(.todos, ["startDate": .day(startDate), "endDate": .day(endDate)])
     }
 

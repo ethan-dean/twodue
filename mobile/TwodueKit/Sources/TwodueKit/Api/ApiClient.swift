@@ -45,6 +45,12 @@ final class ApiClient {
         }
     }
 
+    func edit<Value: Decodable & Sendable>(
+        _ call: ApiCall<Value>, _ version: Int32
+    ) async throws -> Value {
+        try await send(call.versionedPure(version))
+    }
+
     private func exchange<Value: Decodable & Sendable>(
         _ call: ApiCall<Value>
     ) async throws(ApiFailure) -> Value {

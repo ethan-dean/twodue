@@ -110,6 +110,36 @@ type RoutineAnalytics {
   stepAnalytics: [RoutineStepAnalytics!]!
 }
 
+type VersionedRoutines {
+  version: Int!
+  data: [Routine!]!
+}
+
+type VersionedRoutineDetail {
+  version: Int!
+  data: RoutineDetail!
+}
+
+type VersionedRoutinePrompts {
+  version: Int!
+  data: [PendingRoutinePrompt!]!
+}
+
+type VersionedRoutineCompletion {
+  version: Int!
+  data: RoutineCompletion
+}
+
+type VersionedRoutineAnalytics {
+  version: Int!
+  data: RoutineAnalytics!
+}
+
+type VersionedRoutineHistory {
+  version: Int!
+  data: [RoutineHistory!]!
+}
+
 type MessageResult @shareable {
   message: String!
 }
@@ -126,6 +156,7 @@ enum RoutineAction {
   EXECUTION_COMPLETED
   EXECUTION_ABANDONED
   STEP_COMPLETED
+  PROMPT_DISMISSED
 }
 
 type RoutineEventData {
@@ -135,35 +166,36 @@ type RoutineEventData {
 
 type RoutineEvent {
   type: RoutineEventType!
+  version: Int!
   data: RoutineEventData!
   timestamp: DateTime!
 }
 
 type Query {
-  routines: [Routine!]!
-  routine(id: Int!): RoutineDetail!
-  pendingRoutinePrompts: [PendingRoutinePrompt!]!
-  activeRoutineExecution(routineId: Int!): RoutineCompletion
-  routineAnalytics(routineId: Int!, startDate: Date!, endDate: Date!): RoutineAnalytics!
-  routineHistory(routineId: Int!, startDate: Date!, endDate: Date!): [RoutineHistory!]!
+  routines: VersionedRoutines!
+  routine(id: Int!): VersionedRoutineDetail!
+  pendingRoutinePrompts: VersionedRoutinePrompts!
+  activeRoutineExecution(routineId: Int!): VersionedRoutineCompletion!
+  routineAnalytics(routineId: Int!, startDate: Date!, endDate: Date!): VersionedRoutineAnalytics!
+  routineHistory(routineId: Int!, startDate: Date!, endDate: Date!): VersionedRoutineHistory!
 }
 
 type Mutation {
-  createRoutine(name: String!): Routine!
-  updateRoutineName(id: Int!, name: String!): Routine!
-  deleteRoutine(id: Int!): MessageResult!
-  createRoutineStep(routineId: Int!, text: String!, notes: String, position: Int): RoutineStep!
-  updateRoutineStepText(routineId: Int!, stepId: Int!, text: String!): RoutineStep!
-  updateRoutineStepNotes(routineId: Int!, stepId: Int!, notes: String): RoutineStep!
-  updateRoutineStepPosition(routineId: Int!, stepId: Int!, position: Int!): RoutineStep!
-  deleteRoutineStep(routineId: Int!, stepId: Int!): MessageResult!
-  setRoutineSchedules(routineId: Int!, schedules: [RoutineScheduleInput!]): [RoutineSchedule!]!
-  dismissRoutinePrompt(routineId: Int!): MessageResult!
-  quickCompleteRoutine(routineId: Int!, completedStepIds: [Int!]): RoutineCompletion!
-  startRoutine(routineId: Int!): RoutineCompletion!
-  completeRoutineStep(completionId: Int!, stepId: Int!, action: String!): RoutineStepCompletion!
-  finishRoutineExecution(completionId: Int!): RoutineCompletion!
-  abandonRoutineExecution(completionId: Int!): RoutineCompletion!
+  createRoutine(version: Int!, name: String!): Routine!
+  updateRoutineName(version: Int!, id: Int!, name: String!): Routine!
+  deleteRoutine(version: Int!, id: Int!): MessageResult!
+  createRoutineStep(version: Int!, routineId: Int!, text: String!, notes: String, position: Int): RoutineStep!
+  updateRoutineStepText(version: Int!, routineId: Int!, stepId: Int!, text: String!): RoutineStep!
+  updateRoutineStepNotes(version: Int!, routineId: Int!, stepId: Int!, notes: String): RoutineStep!
+  updateRoutineStepPosition(version: Int!, routineId: Int!, stepId: Int!, position: Int!): RoutineStep!
+  deleteRoutineStep(version: Int!, routineId: Int!, stepId: Int!): MessageResult!
+  setRoutineSchedules(version: Int!, routineId: Int!, schedules: [RoutineScheduleInput!]): [RoutineSchedule!]!
+  dismissRoutinePrompt(version: Int!, routineId: Int!): MessageResult!
+  quickCompleteRoutine(version: Int!, routineId: Int!, completedStepIds: [Int!]): RoutineCompletion!
+  startRoutine(version: Int!, routineId: Int!): RoutineCompletion!
+  completeRoutineStep(version: Int!, completionId: Int!, stepId: Int!, action: String!): RoutineStepCompletion!
+  finishRoutineExecution(version: Int!, completionId: Int!): RoutineCompletion!
+  abandonRoutineExecution(version: Int!, completionId: Int!): RoutineCompletion!
 }
 
 type Subscription {

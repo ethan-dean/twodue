@@ -43,10 +43,16 @@ export const EventType = {
 
 export type EventType = (typeof EventType)[keyof typeof EventType];
 
+export interface Versioned<T> {
+  version: number;
+  data: T;
+}
+
 export interface EventMessage {
   type: EventType;
+  version: number;
   data: {
-    date?: string | null;
+    dates?: string[];
     listId?: number | null;
     routineId?: number | null;
     action?: string;

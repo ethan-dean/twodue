@@ -13,14 +13,40 @@ final class SyncTests: PhoneTest {
             try await self.backend.todos(today).first?["isCompleted"] as? Bool == true
         }
         step("deleting on another device")
-        try await backend.send(
-            "mutation ($id: Int!) { deleteTodo(id: $id) { message } }", ["id": id])
+        try await backend.edit("deleteTodo", "id: \(id)", returning: "message")
         gone(row("from elsewhere", "row-done"))
         step("changing while the app is in the background")
         XCUIDevice.shared.press(.home)
         _ = try await backend.addTodo("while away", today)
         app.activate()
         see(row("while away"))
+    }
+
+    func testChangeRefusedAfterAnotherDevice() async throws {
+        try await signUp()
+        let today = try await backend.today()
+        step("opening without live events")
+        launch(isNew: false, isSilent: true)
+        see(any("empty-space"))
+        addTodo("first")
+        see(row("first"))
+        step("changing something the phone does not know about")
+        try await eventually("the first todo reached the server") {
+            try await self.backend.todos(today).count == 1
+        }
+        _ = try await backend.addTodo("theirs", today)
+        addTodo("dropped")
+        see(any("notice"))
+        XCTAssertTrue(any("notice").label.contains("modified by another request"))
+        see(row("theirs"))
+        gone(row("dropped"))
+        tap("Dismiss")
+        step("changing it again")
+        addTodo("accepted")
+        try await eventually("the new todo reached the server") {
+            let texts = try await self.backend.todos(today).compactMap { $0["text"] as? String }
+            return texts == ["first", "theirs", "accepted"]
+        }
     }
 
     func testOffline() async throws {

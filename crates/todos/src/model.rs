@@ -65,15 +65,16 @@ pub struct Rollover {
     pub at: DateTime<Utc>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TodoChange {
-    Todos(NaiveDate),
+    Todos(Vec<NaiveDate>),
     Recurring,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TodoEvent {
     pub user_id: i32,
+    pub version: i32,
     pub change: TodoChange,
     pub at: DateTime<Utc>,
 }

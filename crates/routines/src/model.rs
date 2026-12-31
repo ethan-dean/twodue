@@ -68,12 +68,14 @@ pub enum RoutineAction {
     ExecutionCompleted,
     ExecutionAbandoned,
     StepCompleted,
+    PromptDismissed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoutineEvent {
     pub user_id: i32,
-    pub routine_id: i32,
+    pub version: i32,
+    pub routine_id: Option<i32>,
     pub action: RoutineAction,
     pub at: DateTime<Utc>,
 }

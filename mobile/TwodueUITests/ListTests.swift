@@ -56,10 +56,9 @@ final class ListTests: PhoneTest {
         addList("Shared")
         see(any("rename"))
         step("deleting the open list from another device")
-        let lists = try await backend.send("{ laterLists { id } }")["laterLists"] as? [Json]
-        let id = try idPure(lists?.first)
-        try await backend.send(
-            "mutation ($id: Int!) { deleteLaterList(id: $id) { message } }", ["id": id])
+        let answer = try await backend.read("{ laterLists { data { id } } }", "laterLists")
+        let id = try idPure((answer["data"] as? [Json])?.first)
+        try await backend.edit("deleteLaterList", "id: \(id)", returning: "message")
         gone(any("rename"))
         see(any("empty-space"))
         XCTAssertFalse(row("Shared", "list").exists)

@@ -13,6 +13,7 @@ use futures::StreamExt;
 
 use crate::fault::{Fault, code_pure, public_message_pure};
 use crate::socket::TimedSink;
+use crate::version::Edit;
 
 pub const USER_HEADER: &str = "x-user-id";
 pub const REQUEST_BYTES_MAX: u32 = 12_000_000;
@@ -113,6 +114,11 @@ pub fn context_caller_pure(context: &Context<'_>) -> Result<i32, Fault> {
         Some(Caller(user_id)) => Ok(*user_id),
         None => Err(Fault::Unauthenticated),
     }
+}
+
+pub fn context_edit_pure(context: &Context<'_>, version: i32) -> Result<Edit, Fault> {
+    let user_id = context_caller_pure(context)?;
+    Ok(Edit { user_id, version })
 }
 
 impl From<Fault> for Error {

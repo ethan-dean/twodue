@@ -7,11 +7,16 @@ const CHANGED: &str = "TODOS_CHANGED";
 const RECURRING: &str = "RECURRING_CHANGED";
 
 fn day_pure(session: &Session, offset: i64) -> (&'static str, Value) {
-    (CHANGED, json!({ "date": session.day_pure(offset) }))
+    (CHANGED, json!({ "dates": [session.day_pure(offset)] }))
+}
+
+fn days_pure(session: &Session, from: i64, to: i64) -> (&'static str, Value) {
+    let dates = [session.day_pure(from), session.day_pure(to)];
+    (CHANGED, json!({ "dates": dates }))
 }
 
 fn recurring_pure() -> (&'static str, Value) {
-    (RECURRING, json!({ "date": null }))
+    (RECURRING, json!({ "dates": [] }))
 }
 
 pub async fn plain_todos(api: Arc<Api>) {
@@ -52,7 +57,7 @@ pub async fn plain_todos(api: Arc<Api>) {
     let ignored = json!({ "id": first["id"], "position": 0 });
     let ignored = session.ok("updateTodoPosition", ignored).await;
     assert!(ignored["position"] == 2);
-    events.stays_quiet().await;
+    events.expect(&[day_pure(&session, 0)]).await;
     let undone = session
         .ok("uncompleteTodo", json!({ "id": first["id"] }))
         .await;
@@ -62,9 +67,10 @@ pub async fn plain_todos(api: Arc<Api>) {
     let postponed = session.ok("updateTodoAssignedDate", postponed).await;
     assert!(postponed["assignedDate"] == session.day_pure(2));
     assert!(postponed["instanceDate"] == session.day_pure(0));
-    events
-        .expect(&[day_pure(&session, 0), day_pure(&session, 2)])
-        .await;
+    events.expect(&[days_pure(&session, 0, 2)]).await;
+    let unmoved = json!({ "id": first["id"], "toDate": session.day_pure(2) });
+    session.ok("updateTodoAssignedDate", unmoved).await;
+    events.expect(&[day_pure(&session, 2)]).await;
     let removed = session
         .ok("deleteTodo", json!({ "id": second["id"] }))
         .await;
@@ -78,9 +84,7 @@ pub async fn recurring_todos(api: Arc<Api>) {
     let mut events = session.listen("todoEvents").await;
     let today = session.add_todo("Water plants EVERY day", 0).await;
     assert!(today["text"] == "Water plants");
-    events
-        .expect(&[recurring_pure(), day_pure(&session, 0)])
-        .await;
+    events.expect(&[recurring_pure()]).await;
     let later = session.add_todo("call every week", 3).await;
     assert!(later["isVirtual"] == true && later["id"].is_null() && later["position"] == 0);
     events.expect(&[recurring_pure()]).await;
@@ -113,9 +117,7 @@ pub async fn recurring_todos(api: Arc<Api>) {
     let to = json!({ "toDate": session.day_pure(5) });
     let postponed = session.ok("updateVirtualTodoAssignedDate", at(4, to)).await;
     assert!(postponed["assignedDate"] == session.day_pure(5));
-    events
-        .expect(&[day_pure(&session, 4), day_pure(&session, 5)])
-        .await;
+    events.expect(&[days_pure(&session, 4, 5)]).await;
     let removed = session.ok("deleteVirtualTodo", at(6, json!({}))).await;
     assert!(removed == json!({ "message": "Virtual todo deleted successfully" }));
     events.expect(&[day_pure(&session, 6)]).await;
@@ -139,9 +141,7 @@ pub async fn text_starts_recurrence(api: Arc<Api>) {
     let arguments = json!({ "id": todo["id"], "text": "stretch every other week" });
     let changed = session.ok("updateTodoText", arguments).await;
     assert!(changed["text"] == "stretch" && changed["recurringTodoId"].is_i64());
-    events
-        .expect(&[recurring_pure(), day_pure(&session, 0)])
-        .await;
+    events.expect(&[recurring_pure()]).await;
     assert!(session.todos(7).await.is_empty());
     assert!(texts_pure(&session.todos(14).await, "text") == ["stretch"]);
 }
@@ -213,6 +213,8 @@ pub async fn rollover(api: Arc<Api>) {
     let me = session.ok("me", json!({})).await;
     assert!(me["lastRolloverDate"].is_null());
     let mut events = session.listen("todoEvents").await;
+    let past = json!({ "date": session.day_pure(-9) });
+    let before = session.raw("todos", past.clone()).await;
     let reads = futures::future::join_all((0..12).map(|_| session.todos(0))).await;
     let expected = ["yesterday", "two days ago", "series", "today"];
     for todos in &reads {
@@ -226,7 +228,11 @@ pub async fn rollover(api: Arc<Api>) {
         assert!(todos[0]["isRolledOver"] == true && todos[3]["isRolledOver"] == false);
         assert!(todos[2]["recurringTodoId"] == series["recurringTodoId"]);
     }
+    events.expect(&[recurring_pure()]).await;
     events.stays_quiet().await;
+    let after = session.raw("todos", past).await;
+    let version = |read: Result<Value, _>| read.expect("it is read")["version"].as_i64();
+    assert!(version(after) == version(before).map(|version| version + 1));
     assert!(texts_pure(&session.todos(-1).await, "text") == ["finished"]);
     assert!(session.todos(-3).await.is_empty());
     let me = session.ok("me", json!({})).await;
@@ -241,10 +247,17 @@ pub async fn simultaneous_instances(api: Arc<Api>) {
     let todo = session.add_todo("race every day", 0).await;
     let arguments = json!({
         "recurringTodoId": todo["recurringTodoId"], "instanceDate": session.day_pure(1),
+        "version": 2,
     });
-    let calls = (0..8).map(|_| session.ok("completeVirtualTodo", arguments.clone()));
+    let calls = (0..8).map(|_| session.raw("completeVirtualTodo", arguments.clone()));
     let replies = futures::future::join_all(calls).await;
-    assert!(replies.iter().all(|reply| reply["id"] == replies[0]["id"]));
+    let mut accepted = replies.iter().filter_map(|reply| reply.as_ref().ok());
+    let first = accepted.next().expect("one is accepted");
+    assert!(accepted.next().is_none(), "{replies:?}");
+    let mut again = arguments;
+    again["version"] = json!(3);
+    let again = session.raw("completeVirtualTodo", again).await;
+    assert!(again.is_ok_and(|again| again["id"] == first["id"]));
     assert!(session.todos(1).await.len() == 1);
 }
 

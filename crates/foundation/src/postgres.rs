@@ -19,19 +19,24 @@ const TRANSACTION_IDLE_TIMEOUT: &str = "30s";
 const LOCK_USER: &str = "SELECT pg_advisory_xact_lock($1)";
 const READ_SNAPSHOT: &str = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY";
 const PING: &str = "SELECT 1";
-const APPEND_EVENTS: &str = "INSERT INTO outbox_events (user_id, payload) \
-     SELECT $1, payload FROM UNNEST($2::text[]) AS event (payload)";
+const APPEND_EVENT: &str = "INSERT INTO outbox_events (user_id, payload) VALUES ($1, $2)";
 const CLAIM_EVENTS: &str = "SELECT id, user_id, payload FROM outbox_events \
      ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED";
 const REMOVE_EVENTS: &str = "DELETE FROM outbox_events WHERE id = ANY($1)";
+
+const VERSION: &str = "SELECT version FROM versions WHERE user_id = $1";
+const SET_VERSION: &str = "INSERT INTO versions (user_id, version) VALUES ($1, $2) \
+     ON CONFLICT (user_id) DO UPDATE SET version = $2";
 
 pub const STATEMENTS: &[&str] = &[
     LOCK_USER,
     READ_SNAPSHOT,
     PING,
-    APPEND_EVENTS,
+    APPEND_EVENT,
     CLAIM_EVENTS,
     REMOVE_EVENTS,
+    VERSION,
+    SET_VERSION,
 ];
 
 #[derive(Clone)]
@@ -117,16 +122,42 @@ pub async fn lock(transaction: &mut DatabaseTransaction, key: i64) -> Result<(),
     Ok(())
 }
 
-pub async fn append_events(
+pub async fn append_event(
     transaction: &mut DatabaseTransaction,
     user_id: i32,
-    payloads: &[String],
+    payload: &str,
 ) -> Result<(), Fault> {
     assert!(user_id > 0);
-    assert!(!payloads.is_empty());
-    sqlx::query(APPEND_EVENTS)
+    assert!(!payload.is_empty());
+    sqlx::query(APPEND_EVENT)
         .bind(user_id)
-        .bind(payloads)
+        .bind(payload)
+        .execute(&mut **transaction)
+        .await
+        .map_err(database_fault_pure)?;
+    Ok(())
+}
+
+pub async fn version(transaction: &mut DatabaseTransaction, user_id: i32) -> Result<i32, Fault> {
+    assert!(user_id > 0);
+    let version: Option<i32> = sqlx::query_scalar(VERSION)
+        .bind(user_id)
+        .fetch_optional(&mut **transaction)
+        .await
+        .map_err(database_fault_pure)?;
+    Ok(version.unwrap_or(0))
+}
+
+pub async fn set_version(
+    transaction: &mut DatabaseTransaction,
+    user_id: i32,
+    version: i32,
+) -> Result<(), Fault> {
+    assert!(user_id > 0);
+    assert!(version > 0);
+    sqlx::query(SET_VERSION)
+        .bind(user_id)
+        .bind(version)
         .execute(&mut **transaction)
         .await
         .map_err(database_fault_pure)?;

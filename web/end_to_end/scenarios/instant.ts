@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
-import { Gate, request, textsBecome, type Scenario } from '../harness.ts';
+import { edit, Gate, textsBecome, type Scenario } from '../harness.ts';
 import { add, column, item, texts, TODAY, TOMORROW } from './todos.ts';
 
 const ROUNDS = 40;
@@ -110,17 +110,17 @@ const failedAdd: Scenario = {
     await gate.holds(1);
     await gate.fail();
     await textsBecome(texts(today), ['kept']);
-    await today.locator('.todo-item.completed', { hasText: 'kept' }).waitFor();
+    await today.locator('.todo-item:not(.completed)', { hasText: 'kept' }).waitFor();
     await page
       .locator('.error-banner', { hasText: 'Could not reach the server. Please try again.' })
       .waitFor();
     assert.equal(await today.getByPlaceholder('Add a todo...').inputValue(), 'lost');
     await gate.open();
     await today.getByPlaceholder('Add a todo...').press('Enter');
-    await textsBecome(texts(today), ['lost', 'kept']);
+    await textsBecome(texts(today), ['kept', 'lost']);
     await textsBecome(page.locator('.error-banner'), []);
     await world.reloadWhenSaved(page);
-    await textsBecome(texts(today), ['lost', 'kept']);
+    await textsBecome(texts(today), ['kept', 'lost']);
   },
 };
 
@@ -136,9 +136,10 @@ const staleRead: Scenario = {
     await add(column(other, TODAY), 'bread');
     await gate.holds(1);
     await item(page, 'milk').getByTitle('Delete').click();
-    await textsBecome(texts(other), ['bread']);
+    await textsBecome(texts(page), []);
     await gate.open();
     await textsBecome(texts(page), ['bread']);
+    await textsBecome(texts(other), ['bread']);
   },
 };
 
@@ -146,8 +147,8 @@ const itemsAndSteps: Scenario = {
   name: 'instant list items and routine steps',
   run: async world => {
     const account = await world.account();
-    await request('mutation { createLaterList(listName: "Films") { id } }', {}, account.token);
-    await request('mutation { createRoutine(name: "Morning") { id } }', {}, account.token);
+    await edit(account.token, 'createLaterList', { listName: 'Films' });
+    await edit(account.token, 'createRoutine', { name: 'Morning' });
     const page = await world.signedIn(account, '/later');
     const gate = await Gate.on(page, ['createLaterListTodo', 'createRoutineStep']);
     const adding = page.getByPlaceholder('Add an item...');
@@ -233,18 +234,8 @@ const preloadedList: Scenario = {
   run: async world => {
     const account = await world.account();
     for (const name of ['Books', 'Films']) {
-      const { createLaterList } = await request<{ createLaterList: { id: number } }>(
-        'mutation ($name: String!) { createLaterList(listName: $name) { id } }',
-        { name },
-        account.token
-      );
-      await request(
-        `mutation ($id: Int!, $text: String!) {
-          createLaterListTodo(listId: $id, text: $text) { id }
-        }`,
-        { id: createLaterList.id, text: `${name} item` },
-        account.token
-      );
+      const { id } = await edit(account.token, 'createLaterList', { listName: name });
+      await edit(account.token, 'createLaterListTodo', { listId: id, text: `${name} item` });
     }
     const page = await world.signedIn(account, '/later');
     await textsBecome(texts(page), ['Books item']);
@@ -263,8 +254,8 @@ const signedOut: Scenario = {
   run: async world => {
     const first = await world.account();
     const second = await world.account();
-    await request('mutation { createLaterList(listName: "Secret") { id } }', {}, first.token);
-    await request('mutation { createRoutine(name: "Secret") { id } }', {}, first.token);
+    await edit(first.token, 'createLaterList', { listName: 'Secret' });
+    await edit(first.token, 'createRoutine', { name: 'Secret' });
     const page = await world.signedIn(first, '/app');
     await add(column(page, TODAY), 'secret');
     await item(page, 'secret').waitFor();
@@ -333,7 +324,7 @@ const leftBehind: Scenario = {
   name: 'moving between pages leaves nothing behind',
   run: async world => {
     const account = await world.account();
-    await request('mutation { createRoutine(name: "Morning") { id } }', {}, account.token);
+    await edit(account.token, 'createRoutine', { name: 'Morning' });
     const page = await world.signedIn(account, '/app');
     await add(column(page, TODAY), 'milk');
     await countTimers(page);

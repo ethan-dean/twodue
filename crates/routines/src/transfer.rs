@@ -7,12 +7,13 @@ use contracts::wire::{
 use foundation::fault::Fault;
 use foundation::graphql::parse_time_pure;
 use foundation::text::unique_names_pure;
+use foundation::version::{Edit, raise_version};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tonic::{Request, Response, Status};
 
 use crate::messages::ROUTINE_NAME;
-use crate::model::{Routine, Schedule, Step};
+use crate::model::{Routine, RoutineAction, Schedule, Step};
 use crate::service::RoutinesService;
 use crate::steps::{numbered_pure, ordered_pure, routines_ordered_pure, schedules_ordered_pure};
 
@@ -136,7 +137,13 @@ impl Transfer<RoutinesData> for RoutinesService {
         if !schedules.is_empty() {
             transaction.insert_schedules(schedules).await?;
         }
-        transaction.commit().await
+        let version = raise_version(transaction.as_mut()).await?;
+        let edit = Edit {
+            user_id: records.user_id,
+            version,
+        };
+        let action = RoutineAction::RoutineCreated;
+        self.finish(transaction, edit, None, action).await
     }
 }
 

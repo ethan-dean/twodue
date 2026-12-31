@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
-import { drag, request, textsBecome, type Account, type Scenario } from '../harness.ts';
+import { drag, edit, textsBecome, type Account, type Scenario } from '../harness.ts';
 import { column, item, texts, TODAY, TOMORROW } from './todos.ts';
 
 const SCROLL_HOLD_MS = 1_500;
@@ -13,10 +13,9 @@ const datePure = (): string => {
 };
 
 export const createTodos = async (account: Account, names: string[]): Promise<void> => {
-  const create = `mutation ($text: String!, $date: Date!) {
-    createTodo(text: $text, assignedDate: $date) { id }
-  }`;
-  for (const text of names) await request(create, { text, date: datePure() }, account.token);
+  for (const text of names) {
+    await edit(account.token, 'createTodo', { text, assignedDate: datePure() });
+  }
 };
 
 const pickUp = async (page: Page, target: Locator, distance: number): Promise<void> => {

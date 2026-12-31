@@ -1,4 +1,5 @@
 use foundation::fault::Fault;
+use foundation::version::Edit;
 use identity::model::User;
 use routines::analytics::{Analytics, Range};
 use routines::model::{Execution, ExecutionDetail, HistoryEntry, StepCounts};
@@ -36,54 +37,50 @@ const fn instance_pure(occurrence: Occurrence) -> Instance {
 
 async fn change_todos(
     service: &todos::service::TodosService,
-    user_id: i32,
+    edit: Edit,
     operation: TodosOperation,
 ) -> Result<Option<Todo>, Fault> {
     let todo = match operation {
         TodosOperation::Create(text, date, position) => {
-            service.create(user_id, text, date, position).await
+            service.create(edit, text, date, position).await
         }
-        TodosOperation::EditText(target, text) => {
-            service.update_text(user_id, target.id, text).await
-        }
+        TodosOperation::EditText(target, text) => service.update_text(edit, target.id, text).await,
         TodosOperation::Move(target, position) => {
-            service.update_position(user_id, target.id, position).await
+            service.update_position(edit, target.id, position).await
         }
         TodosOperation::Reschedule(target, date) => {
-            service.update_date(user_id, target.id, date).await
+            service.update_date(edit, target.id, date).await
         }
-        TodosOperation::Complete(target) => service.set_completed(user_id, target.id, true).await,
-        TodosOperation::Uncomplete(target) => {
-            service.set_completed(user_id, target.id, false).await
-        }
+        TodosOperation::Complete(target) => service.set_completed(edit, target.id, true).await,
+        TodosOperation::Uncomplete(target) => service.set_completed(edit, target.id, false).await,
         TodosOperation::Delete(target, all_future) => {
-            service.delete(user_id, target.id, all_future).await?;
+            service.delete(edit, target.id, all_future).await?;
             return Ok(None);
         }
         TodosOperation::CompleteInstance(occurrence) => {
             service
-                .complete_instance(user_id, instance_pure(occurrence))
+                .complete_instance(edit, instance_pure(occurrence))
                 .await
         }
         TodosOperation::EditInstance(occurrence, text) => {
             service
-                .update_instance_text(user_id, instance_pure(occurrence), text)
+                .update_instance_text(edit, instance_pure(occurrence), text)
                 .await
         }
         TodosOperation::MoveInstance(occurrence, position) => {
             let instance = instance_pure(occurrence);
             service
-                .update_instance_position(user_id, instance, position)
+                .update_instance_position(edit, instance, position)
                 .await
         }
         TodosOperation::RescheduleInstance(occurrence, date) => {
             service
-                .update_instance_date(user_id, instance_pure(occurrence), date)
+                .update_instance_date(edit, instance_pure(occurrence), date)
                 .await
         }
         TodosOperation::DeleteInstance(occurrence, all_future) => {
             service
-                .delete_instance(user_id, instance_pure(occurrence), all_future)
+                .delete_instance(edit, instance_pure(occurrence), all_future)
                 .await?;
             return Ok(None);
         }
@@ -91,60 +88,67 @@ async fn change_todos(
     todo.map(Some)
 }
 
-async fn change_lists(
+async fn read_lists(
     service: &lists::service::ListsService,
     user_id: i32,
+    operation: &ListsOperation,
+) -> Result<Reply, Fault> {
+    let (reply, version) = match operation {
+        ListsOperation::ReadLists => {
+            let lists = service.lists(user_id).await?;
+            let row = |list: lists::model::List| (Id::Known(list.id), list.name);
+            let rows = lists.data.into_iter().map(row).collect();
+            (ListsReply::Lists(rows), lists.version)
+        }
+        ListsOperation::ReadItems(target) => {
+            let items = service.items(user_id, target.id).await?;
+            let positions = items.data.iter().map(|item| item.position);
+            assert!(positions.eq((1..).take(items.data.len())));
+            let lines = items.data.iter().map(line_pure).collect();
+            (ListsReply::Items(lines), items.version)
+        }
+        _ => unreachable!("changes are handled elsewhere"),
+    };
+    Ok(Reply::Lists(reply, Some(version)))
+}
+
+async fn change_lists(
+    service: &lists::service::ListsService,
+    edit: Edit,
     operation: ListsOperation,
 ) -> Result<ListsReply, Fault> {
     let list = |list: lists::model::List| ListsReply::List(Id::Known(list.id), list.name);
     let item = |item: lists::model::Item| ListsReply::Item(line_pure(&item), item.position);
     Ok(match operation {
-        ListsOperation::ReadLists => {
-            let lists = service.lists(user_id).await?.into_iter();
-            ListsReply::Lists(lists.map(|list| (Id::Known(list.id), list.name)).collect())
-        }
-        ListsOperation::ReadItems(target) => {
-            let items = service.items(user_id, target.id).await?;
-            assert!(
-                items
-                    .iter()
-                    .map(|item| item.position)
-                    .eq((1..).take(items.len()))
-            );
-            ListsReply::Items(items.iter().map(line_pure).collect())
-        }
-        ListsOperation::CreateList(name) => list(service.create_list(user_id, name).await?),
+        ListsOperation::CreateList(name) => list(service.create_list(edit, name).await?),
         ListsOperation::RenameList(target, name) => {
-            list(service.rename_list(user_id, target.id, name).await?)
+            list(service.rename_list(edit, target.id, name).await?)
         }
         ListsOperation::DeleteList(target) => {
-            service.delete_list(user_id, target.id).await?;
+            service.delete_list(edit, target.id).await?;
             ListsReply::Deleted
         }
-        ListsOperation::CreateItem(target, text, position) => item(
-            service
-                .create_item(user_id, target.id, text, position)
-                .await?,
-        ),
-        ListsOperation::EditItem(target, id, text) => item(
-            service
-                .update_item_text(user_id, target.id, id, text)
-                .await?,
-        ),
+        ListsOperation::CreateItem(target, text, position) => {
+            item(service.create_item(edit, target.id, text, position).await?)
+        }
+        ListsOperation::EditItem(target, id, text) => {
+            item(service.update_item_text(edit, target.id, id, text).await?)
+        }
         ListsOperation::MoveItem(target, id, position) => item(
             service
-                .update_item_position(user_id, target.id, id, position)
+                .update_item_position(edit, target.id, id, position)
                 .await?,
         ),
         ListsOperation::CompleteItem(target, id, is_done) => item(
             service
-                .set_item_completed(user_id, target.id, id, is_done)
+                .set_item_completed(edit, target.id, id, is_done)
                 .await?,
         ),
         ListsOperation::DeleteItem(target, id) => {
-            service.delete_item(user_id, target.id, id).await?;
+            service.delete_item(edit, target.id, id).await?;
             ListsReply::Deleted
         }
+        _ => unreachable!("reads are handled elsewhere"),
     })
 }
 
@@ -188,19 +192,21 @@ async fn read_routines(
     service: &routines::service::RoutinesService,
     user_id: i32,
     operation: &RoutinesOperation,
-) -> Result<RoutinesReply, Fault> {
-    Ok(match operation {
+) -> Result<Reply, Fault> {
+    let (reply, version) = match operation {
         RoutinesOperation::ReadAll => {
-            let summaries = service.routines(user_id).await?.into_iter();
+            let summaries = service.routines(user_id).await?;
             let row = |row: routines::model::RoutineSummary| {
                 (Id::Known(row.routine.id), row.routine.name, row.step_count)
             };
-            RoutinesReply::Summaries(summaries.map(row).collect())
+            let rows = summaries.data.into_iter().map(row).collect();
+            (RoutinesReply::Summaries(rows), summaries.version)
         }
         RoutinesOperation::Read(target) => {
-            let detail = service.routine(user_id, target.id).await?;
+            let read = service.routine(user_id, target.id).await?;
+            let detail = read.data;
             let schedule = detail.schedules.iter();
-            RoutinesReply::Detail(Plan {
+            let plan = Plan {
                 id: Id::Known(detail.routine.id),
                 name: detail.routine.name,
                 stages: detail.steps.iter().map(stage_pure).collect(),
@@ -209,10 +215,11 @@ async fn read_routines(
                     .collect(),
                 runs: Vec::new(),
                 dismissed: Default::default(),
-            })
+            };
+            (RoutinesReply::Detail(plan), read.version)
         }
         RoutinesOperation::Prompts => {
-            let prompts = service.prompts(user_id).await?.into_iter();
+            let prompts = service.prompts(user_id).await?;
             let row = |row: routines::model::Prompt| {
                 (
                     Id::Known(row.routine.id),
@@ -220,57 +227,59 @@ async fn read_routines(
                     row.scheduled_time,
                 )
             };
-            RoutinesReply::Prompts(prompts.map(row).collect())
+            let rows = prompts.data.into_iter().map(row).collect();
+            (RoutinesReply::Prompts(rows), prompts.version)
         }
         RoutinesOperation::Active(target) => {
             let detail = service.active(user_id, target.id).await?;
-            detail
-                .as_ref()
-                .map_or(RoutinesReply::Run(None), detail_pure)
+            let run = detail.data.as_ref();
+            let reply = run.map_or(RoutinesReply::Run(None), detail_pure);
+            (reply, detail.version)
         }
         RoutinesOperation::Analytics(target, start, end) => {
             let range = routines::analytics::range_pure(*start, *end)?;
-            report_pure(service.analytics(user_id, target.id, range).await?)
+            let analytics = service.analytics(user_id, target.id, range).await?;
+            (report_pure(analytics.data), analytics.version)
         }
         RoutinesOperation::History(target, start, end) => {
             let range: Range = routines::analytics::range_pure(*start, *end)?;
             let history = service.history(user_id, target.id, range).await?;
             let run = |execution: &Execution| run_pure(execution, Vec::new());
             let row = |row: &HistoryEntry| (run(&row.execution), counts_pure(row.counts));
-            RoutinesReply::History(history.iter().map(row).collect())
+            let rows = history.data.iter().map(row).collect();
+            (RoutinesReply::History(rows), history.version)
         }
         _ => unreachable!("changes are handled elsewhere"),
-    })
+    };
+    Ok(Reply::Routines(reply, Some(version)))
 }
 
 async fn change_steps(
     service: &routines::service::RoutinesService,
-    user_id: i32,
+    edit: Edit,
     operation: RoutinesOperation,
 ) -> Result<RoutinesReply, Fault> {
     let step = match operation {
         RoutinesOperation::AddStep(target, text, notes, position) => {
             service
-                .create_step(user_id, target.id, text, notes, position)
+                .create_step(edit, target.id, text, notes, position)
                 .await?
         }
         RoutinesOperation::EditStep(target, id, text) => {
-            service
-                .update_step_text(user_id, target.id, id, text)
-                .await?
+            service.update_step_text(edit, target.id, id, text).await?
         }
         RoutinesOperation::NoteStep(target, id, notes) => {
             service
-                .update_step_notes(user_id, target.id, id, notes)
+                .update_step_notes(edit, target.id, id, notes)
                 .await?
         }
         RoutinesOperation::MoveStep(target, id, position) => {
             service
-                .update_step_position(user_id, target.id, id, position)
+                .update_step_position(edit, target.id, id, position)
                 .await?
         }
         RoutinesOperation::DeleteStep(target, id) => {
-            service.delete_step(user_id, target.id, id).await?;
+            service.delete_step(edit, target.id, id).await?;
             return Ok(RoutinesReply::Nothing);
         }
         _ => unreachable!("only steps are changed here"),
@@ -280,50 +289,44 @@ async fn change_steps(
 
 async fn change_routines(
     service: &routines::service::RoutinesService,
-    user_id: i32,
+    edit: Edit,
     operation: RoutinesOperation,
 ) -> Result<RoutinesReply, Fault> {
     let summary = |row: routines::model::RoutineSummary| {
         RoutinesReply::Summary(Id::Known(row.routine.id), row.routine.name, row.step_count)
     };
     Ok(match operation {
-        RoutinesOperation::ReadAll
-        | RoutinesOperation::Read(_)
-        | RoutinesOperation::Prompts
-        | RoutinesOperation::Active(_)
-        | RoutinesOperation::Analytics(..)
-        | RoutinesOperation::History(..) => read_routines(service, user_id, &operation).await?,
-        RoutinesOperation::Create(name) => summary(service.create_routine(user_id, name).await?),
+        RoutinesOperation::Create(name) => summary(service.create_routine(edit, name).await?),
         RoutinesOperation::Rename(target, name) => {
-            summary(service.rename_routine(user_id, target.id, name).await?)
+            summary(service.rename_routine(edit, target.id, name).await?)
         }
         RoutinesOperation::Delete(target) => {
-            service.delete_routine(user_id, target.id).await?;
+            service.delete_routine(edit, target.id).await?;
             RoutinesReply::Nothing
         }
         RoutinesOperation::Schedule(target, entries) => {
-            let schedules = service.set_schedules(user_id, target.id, entries).await?;
+            let schedules = service.set_schedules(edit, target.id, entries).await?;
             let row = |item: &routines::model::Schedule| (item.day_of_week, item.prompt_time);
             RoutinesReply::Schedule(schedules.iter().map(row).collect())
         }
         RoutinesOperation::Dismiss(target) => {
-            service.dismiss(user_id, target.id).await?;
+            service.dismiss(edit, target.id).await?;
             RoutinesReply::Nothing
         }
-        RoutinesOperation::Start(target) => detail_pure(&service.start(user_id, target.id).await?),
+        RoutinesOperation::Start(target) => detail_pure(&service.start(edit, target.id).await?),
         RoutinesOperation::QuickComplete(target, chosen) => {
-            detail_pure(&service.quick_complete(user_id, target.id, chosen).await?)
+            detail_pure(&service.quick_complete(edit, target.id, chosen).await?)
         }
         RoutinesOperation::Mark(target, step_id, action) => {
             let result = service
-                .complete_step(user_id, target.id, step_id, &action)
+                .complete_step(edit, target.id, step_id, &action)
                 .await?;
             RoutinesReply::Mark(mark_pure(&result.completion))
         }
         RoutinesOperation::End(target, status) => {
-            detail_pure(&service.end_execution(user_id, target.id, status).await?)
+            detail_pure(&service.end_execution(edit, target.id, status).await?)
         }
-        _ => change_steps(service, user_id, operation).await?,
+        _ => change_steps(service, edit, operation).await?,
     })
 }
 
@@ -412,30 +415,38 @@ pub async fn execute(
                     .await
             };
             let todos = instances.todos.call(world, work).await?;
-            Ok(Reply::Todos(todos.iter().map(shown_pure).collect()))
+            let shown = todos.data.iter().map(shown_pure).collect();
+            Ok(Reply::Todos(shown, todos.version))
         }
-        Operation::Todos(operation) => {
+        Operation::Todos(operation, version) => {
+            let edit = Edit { user_id, version };
             let work = |running: Arc<crate::cluster::todos::Running>| async move {
-                change_todos(&running.service, user_id, operation).await
+                change_todos(&running.service, edit, operation).await
             };
             let todo = instances.todos.call(world, work).await?;
             Ok(Reply::Todo(todo.as_ref().map(shown_pure)))
         }
-        Operation::Lists(operation) => {
+        Operation::Lists(operation, version) => {
+            let edit = Edit { user_id, version };
             let work = |running: Arc<crate::cluster::lists::Running>| async move {
-                change_lists(&running.service, user_id, operation).await
+                if operation.is_read_pure() {
+                    return read_lists(&running.service, user_id, &operation).await;
+                }
+                let reply = change_lists(&running.service, edit, operation).await?;
+                Ok(Reply::Lists(reply, None))
             };
-            instances.lists.call(world, work).await.map(Reply::Lists)
+            instances.lists.call(world, work).await
         }
-        Operation::Routines(operation) => {
+        Operation::Routines(operation, version) => {
+            let edit = Edit { user_id, version };
             let work = |running: Arc<crate::cluster::routines::Running>| async move {
-                change_routines(&running.service, user_id, operation).await
+                if operation.is_read_pure() {
+                    return read_routines(&running.service, user_id, &operation).await;
+                }
+                let reply = change_routines(&running.service, edit, operation).await?;
+                Ok(Reply::Routines(reply, None))
             };
-            instances
-                .routines
-                .call(world, work)
-                .await
-                .map(Reply::Routines)
+            instances.routines.call(world, work).await
         }
     }
 }

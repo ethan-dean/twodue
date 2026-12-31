@@ -10,6 +10,8 @@ use crate::engine::world::{World, lost_pure};
 
 const LOCK_TIMEOUT: TimeDelta = TimeDelta::seconds(4);
 
+pub const CONFLICT: &str = "database conflict";
+
 pub trait Tables: Clone + Default + Send + Sync + 'static {
     fn check(&self);
 }
@@ -83,6 +85,7 @@ impl<Data: Tables> SimulatedDatabase<Data> {
         {
             let is_conflict = self.world.state().random.chance(30);
             return Err(if is_conflict {
+                self.world.count(CONFLICT);
                 Fault::Conflict
             } else {
                 lost_pure("the database failed")
@@ -103,7 +106,7 @@ impl<Data: Tables> SimulatedDatabase<Data> {
             }
             self.world.count("lock waited");
             if self.world.state().now > deadline {
-                self.world.count("lock timed out");
+                self.world.count(CONFLICT);
                 return Err(Fault::Conflict);
             }
             self.world.pause().await;

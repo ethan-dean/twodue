@@ -1,8 +1,9 @@
 import { element, type Child } from '../core/element';
-import { region } from '../core/regions';
+import { region, show } from '../core/regions';
 import { navigate } from '../core/router';
 import type { State } from '../core/state';
 import { icon } from '../icons/icon';
+import { isSyncShown } from '../stores/sync';
 import { classesPure } from '../utils/classes';
 
 const TABS = [
@@ -25,8 +26,13 @@ const tab = (label: string, path: TabPath, isActive: boolean): HTMLElement =>
     label
   );
 
+export const syncIcon = (): Node =>
+  show(isSyncShown, () =>
+    element('span', { class: 'sync-icon', role: 'status', title: 'Synced' }, icon('refresh', 16))
+  );
+
 const heading = (isSidebarOpen?: State<boolean>): HTMLElement => {
-  const title = element('h1', {}, 'Todue');
+  const title = element('h1', {}, 'Todue', syncIcon());
   if (!isSidebarOpen) return title;
   const toggle = (): void => isSidebarOpen.change(isOpen => !isOpen);
   return element(

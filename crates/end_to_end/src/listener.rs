@@ -164,6 +164,7 @@ impl Listener {
             left.remove(position);
             let timestamp = event["timestamp"].as_str().expect("events have a time");
             assert!(timestamp.ends_with('Z'));
+            assert!(event["version"].as_i64().is_some_and(|version| version > 0));
         }
     }
 

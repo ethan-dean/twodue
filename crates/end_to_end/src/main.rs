@@ -16,7 +16,7 @@ use workbench::environment::{Environment, repository_root};
 
 use crate::api::{Api, now};
 use crate::scenarios::{
-    access, changes, disruption, identity, limits, lists, load, routines, todos, transfer,
+    access, changes, disruption, identity, limits, lists, load, routines, todos, transfer, versions,
 };
 
 const USAGE: &str = "usage: end_to_end | end_to_end run COUNT | only TEXT | gate";
@@ -51,7 +51,6 @@ const TOGETHER: &[Scenario] = scenarios![
     todos::simultaneous_instances,
     todos::refusals,
     lists::lists,
-    lists::simultaneous_names,
     lists::refusals,
     routines::routine_setup,
     routines::executions,
@@ -74,6 +73,11 @@ const TOGETHER: &[Scenario] = scenarios![
     transfer::bad_records,
     transfer::teuxdeux,
     transfer::import_bounds,
+    versions::wrong_versions,
+    versions::refused_edits_keep_the_version,
+    versions::simultaneous_edits,
+    versions::two_devices,
+    versions::import_with_a_device_open,
     limits::schemas,
     limits::health,
     limits::subscription_limit,

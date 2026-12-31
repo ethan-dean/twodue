@@ -1,9 +1,9 @@
 enum RoutineCalls {
-    static func routinesPure() -> ApiCall<[Routine]> {
+    static func routinesPure() -> ApiCall<Versioned<[Routine]>> {
         ApiCall(.routines)
     }
 
-    static func routinePure(id: RecordId) -> ApiCall<RoutineDetail> {
+    static func routinePure(id: RecordId) -> ApiCall<Versioned<RoutineDetail>> {
         ApiCall(.routine, ["id": .id(id)])
     }
 
@@ -68,7 +68,7 @@ enum RoutineCalls {
         )
     }
 
-    static func promptsPure() -> ApiCall<[RoutinePrompt]> {
+    static func promptsPure() -> ApiCall<Versioned<[RoutinePrompt]>> {
         ApiCall(.pendingRoutinePrompts)
     }
 
@@ -89,7 +89,7 @@ enum RoutineCalls {
         ApiCall(.startRoutine, ["routineId": .id(routineId)])
     }
 
-    static func activeRunPure(routineId: RecordId) -> ApiCall<RoutineRun?> {
+    static func activeRunPure(routineId: RecordId) -> ApiCall<Versioned<RoutineRun?>> {
         ApiCall(.activeRoutineExecution, ["routineId": .id(routineId)])
     }
 
@@ -112,7 +112,7 @@ enum RoutineCalls {
 
     static func analyticsPure(
         routineId: RecordId, startDate: Day, endDate: Day
-    ) -> ApiCall<RoutineAnalytics> {
+    ) -> ApiCall<Versioned<RoutineAnalytics>> {
         ApiCall(
             .routineAnalytics,
             ["routineId": .id(routineId), "startDate": .day(startDate), "endDate": .day(endDate)]

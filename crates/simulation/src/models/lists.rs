@@ -1,6 +1,6 @@
 use crate::models::kit::{
-    Id, POSITION_NEGATIVE, POSITION_OUT_OF_RANGE, When, at_pure, check_item_text_pure,
-    check_words_pure, index_pure, matches_exactly, matches_fields,
+    Id, LIST_NAME_REQUIRED, LIST_NAME_TOO_LONG, POSITION_NEGATIVE, POSITION_OUT_OF_RANGE, When,
+    at_pure, check_item_text_pure, check_words_pure, index_pure, matches_exactly, matches_fields,
 };
 use crate::models::todos::Target;
 use crate::stores::lists::ListsTables;
@@ -33,10 +33,11 @@ matches_fields!(Sheet { id, name, lines });
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListsState {
+    pub version: i32,
     pub sheets: Vec<Sheet>,
 }
 
-matches_fields!(ListsState { sheets });
+matches_fields!(ListsState { version, sheets });
 
 #[derive(Clone, Debug)]
 pub enum ListsOperation {
@@ -95,8 +96,13 @@ const ITEM_MISSING: &str = "Todo not found";
 const ITEM_ELSEWHERE: &str = "Todo does not belong to this list";
 
 fn check_name_pure(name: &str) -> Result<(), &'static str> {
-    let too_long = "List name must be at most 100 characters";
-    check_words_pure(name, 100, "List name is required", too_long)
+    check_words_pure(name, 100, LIST_NAME_REQUIRED, LIST_NAME_TOO_LONG)
+}
+
+impl ListsOperation {
+    pub const fn is_read_pure(&self) -> bool {
+        matches!(self, Self::ReadLists | Self::ReadItems(_))
+    }
 }
 
 impl ListsState {
@@ -313,6 +319,7 @@ pub fn state_pure(tables: &ListsTables, user_id: i32) -> ListsState {
         }
     });
     ListsState {
+        version: tables.versions.get(&user_id).copied().unwrap_or(0),
         sheets: sheets.collect(),
     }
 }

@@ -261,6 +261,12 @@ body {
   font-size: 1.5rem;
 }
 
+.sync-icon {
+  position: absolute;
+  margin-left: 0.5rem;
+  pointer-events: none;
+}
+
 .user-info {
   display: flex;
   align-items: center;
@@ -985,6 +991,10 @@ body {
 
   .header-content {
     gap: 0.5rem;
+  }
+
+  .header-content .sync-icon {
+    transform: translate(-2.6rem, 1.1rem);
   }
 }
 

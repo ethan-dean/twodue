@@ -14,3 +14,4 @@ pub mod socket;
 pub mod telemetry;
 pub mod text;
 pub mod timezones;
+pub mod version;

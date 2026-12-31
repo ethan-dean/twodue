@@ -79,7 +79,7 @@ fn arguments_pure(api: &Api, operation: &str, today: &str, property: &Property) 
     let required = field
         .arguments
         .iter()
-        .filter(|(_, kind)| kind.ends_with('!'));
+        .filter(|(name, kind)| kind.ends_with('!') && *name != "version");
     let arguments: BTreeMap<&String, Value> = required
         .map(|(name, _)| (name, argument_pure(operation, name, today, property)))
         .collect();
@@ -209,7 +209,11 @@ pub async fn anonymous(api: Arc<Api>) {
         if PUBLIC.contains(&operation.as_str()) || SUBSCRIPTIONS.contains(&operation.as_str()) {
             continue;
         }
-        let arguments = arguments_pure(&api, &operation, &owner.day_pure(0), &property);
+        let mut arguments = arguments_pure(&api, &operation, &owner.day_pure(0), &property);
+        let (_, field) = api.schema.operation_pure(&operation);
+        if field.arguments.contains_key("version") {
+            arguments["version"] = json!(1);
+        }
         let outcome = api.call(None, &operation, arguments).await;
         let problem = outcome.expect_err("a token is needed");
         assert!(

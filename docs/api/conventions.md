@@ -35,14 +35,44 @@ The message for `UNAUTHENTICATED` is `Authentication required`. A subscription w
 
 The router itself rejects malformed or oversized operations before any service sees them, with its own codes, for example `PAYLOAD_TOO_LARGE_CONTENT_LENGTH` over 12 MB, where it may also close the connection while the client is still sending. `SUBREQUEST_HTTP_ERROR` means a service is down. Clients treat any other code like `BAD_REQUEST`.
 
+## Versions
+An account has one version number each for todos, lists and routines. All three start at 0.
+
+- Every mutation in `todos.graphql`, `lists.graphql` and `routines.graphql` takes `version`: the last version the client knows, plus one. The service checks and stores it in the same transaction as the change. Any other number is refused with `CONFLICT` and changes nothing. The rules for texts, names, notes, schedules and a blank action are checked before the version, everything else after it.
+- An accepted mutation raises the version by exactly one, even if it changes nothing, and sends exactly one event. A refused one does neither.
+- The daily rollover raises the todos version by one and sends an event. An import does the same for each area it writes to, without taking a version.
+- Every query of these areas returns `{ version, data }`, taken from one snapshot. `User.lastRolloverDate` has no version.
+- Account data has no version.
+
+A client keeps the version of each part it has loaded: a day, a list, a routine. It sends the lowest of them plus one. What it does with a read of a part:
+
+| Version read | Action |
+|---|---|
+| none known yet | take it |
+| higher | take it, and read the loaded parts that are now behind |
+| same, same content | nothing |
+| same, different content | take it and show the sync icon for half a second |
+| lower | ask again; after five lower answers in a row, take what the server says and read everything again |
+
+- Clients send the changes of an area one at a time. When one fails for any reason, the changes waiting behind it are dropped too.
+- `CONFLICT` means another device changed something first. The client shows the message and reads again.
+- After an error that leaves it unknown whether the change was saved, the client undoes the change, shows the error and reads again.
+
 ## Events
-Each subscription delivers `{ type, data, timestamp }`, the shape of today's WebSocket message. Clients refetch; events carry no records. Events are sent only after commit.
+Each subscription delivers `{ type, version, data, timestamp }`. Clients refetch; events carry no records. Events are sent only after commit, one for each version. `version` is the version the change produced.
+
+What a client does with an event, for each part it has loaded:
+- The part is at the event's version or above: nothing. This covers the client's own changes.
+- The part is exactly one version below and the event does not name it: it is now at the event's version.
+- Otherwise: read it.
+
+After reconnecting, and when the user returns to the app, a client reads everything it has loaded.
 
 | Subscription | Types |
 |---|---|
-| `todoEvents` | `TODOS_CHANGED` (refetch `data.date`), `RECURRING_CHANGED` (refetch all visible dates) |
-| `laterListEvents` | `LATER_LIST_CHANGED` |
-| `routineEvents` | `ROUTINE_CHANGED` |
+| `todoEvents` | `TODOS_CHANGED` names `data.dates`; `RECURRING_CHANGED` names every date |
+| `laterListEvents` | `LATER_LIST_CHANGED`; `data.listId` is null after an import |
+| `routineEvents` | `ROUTINE_CHANGED`; `data.routineId` is null after an import |
 
 ## Client changes
 
@@ -62,6 +92,7 @@ Each subscription delivers `{ type, data, timestamp }`, the shape of today's Web
 Field names, id types, argument meanings and `calendarData` as a date-keyed object are unchanged.
 
 ## Changes from todue
+- Edits carry a version, see Versions.
 - Monthly and yearly recurrences include their start date.
 - A recurring todo created for a past date has its first instance on that date.
 - Moving a todo to another date places it at the end of the unfinished items.

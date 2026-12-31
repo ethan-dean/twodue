@@ -105,9 +105,8 @@ pub async fn executions(api: Arc<Api>) {
     assert!(run["status"] == "IN_PROGRESS" && run["totalSteps"] == 2);
     assert!(run["routineName"] == "Evening" && run["date"] == session.day_pure(0));
     assert!(session.ok("activeRoutineExecution", of.clone()).await == *run);
-    events
-        .expect(&[change_pure(&routine, "EXECUTION_STARTED")])
-        .await;
+    let started = change_pure(&routine, "EXECUTION_STARTED");
+    events.expect(&vec![started; starts.len()]).await;
     let mark = |step: &Value, action: &str| {
         json!({
             "completionId": run["id"], "stepId": step["id"], "action": action,
@@ -225,7 +224,8 @@ pub async fn prompts(api: Arc<Api>) {
         let reply = session.ok("dismissRoutinePrompt", dismiss.clone()).await;
         assert!(reply == json!({ "message": "Prompt dismissed" }));
     }
-    events.stays_quiet().await;
+    let dismissed = change_pure(&routines[0], "PROMPT_DISMISSED");
+    events.expect(&[dismissed.clone(), dismissed]).await;
     session
         .ok(
             "quickCompleteRoutine",

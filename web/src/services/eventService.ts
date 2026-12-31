@@ -50,6 +50,12 @@ class EventService {
     this.close();
   }
 
+  watchReturns(): void {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.token) this.announceResume();
+    });
+  }
+
   onResume(callback: () => void): void {
     this.resumeHandlers.add(callback);
   }
@@ -111,6 +117,10 @@ class EventService {
   private resume(): void {
     if (this.connection !== 'resuming') return;
     this.connection = 'live';
+    this.announceResume();
+  }
+
+  private announceResume(): void {
     this.resumeHandlers.forEach(callback => callback());
   }
 

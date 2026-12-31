@@ -29,7 +29,8 @@ pub enum ListAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListEvent {
     pub user_id: i32,
-    pub list_id: i32,
+    pub version: i32,
+    pub list_id: Option<i32>,
     pub action: ListAction,
     pub at: DateTime<Utc>,
 }

@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use foundation::fault::Fault;
+use foundation::version::VersionedTransaction;
 
 use crate::model::{Instance, Recurring, Rollover, Todo, TodoEvent};
 
@@ -23,7 +24,7 @@ pub trait TodosStore: Send + Sync {
 }
 
 #[async_trait]
-pub trait TodosTransaction: Send {
+pub trait TodosTransaction: VersionedTransaction {
     async fn todo(&mut self, id: i32) -> Result<Option<Owned<Todo>>, Fault>;
     async fn todos_on(&mut self, dates: &[NaiveDate]) -> Result<Vec<Todo>, Fault>;
     async fn todos_between(&mut self, start: NaiveDate, end: NaiveDate)
@@ -54,6 +55,6 @@ pub trait TodosTransaction: Send {
     async fn update_todos(&mut self, todos: Vec<Todo>) -> Result<(), Fault>;
     async fn delete_todos(&mut self, ids: Vec<i32>) -> Result<(), Fault>;
     async fn set_rollover(&mut self, rollover: Rollover) -> Result<(), Fault>;
-    async fn emit(&mut self, events: Vec<TodoEvent>) -> Result<(), Fault>;
+    async fn emit(&mut self, event: TodoEvent) -> Result<(), Fault>;
     async fn commit(self: Box<Self>) -> Result<(), Fault>;
 }

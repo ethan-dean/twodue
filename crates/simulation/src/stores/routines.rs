@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use chrono::{Days, NaiveDate};
 use foundation::fault::Fault;
+use foundation::version::VersionedTransaction;
 use routines::analytics::Range;
 use routines::model::{
     Execution, ExecutionStatus, Routine, RoutineEvent, Schedule, Step, StepCompletion,
@@ -19,6 +20,7 @@ pub struct RoutinesTables {
     pub executions: BTreeMap<i32, Execution>,
     pub completions: BTreeMap<i32, StepCompletion>,
     pub dismissals: BTreeSet<(i32, NaiveDate)>,
+    pub versions: BTreeMap<i32, i32>,
 }
 
 impl Tables for RoutinesTables {
@@ -120,6 +122,24 @@ impl UserTransaction {
                 .collect()
         };
         self.data.read(query).await
+    }
+}
+
+#[async_trait]
+impl VersionedTransaction for UserTransaction {
+    async fn version(&mut self) -> Result<i32, Fault> {
+        let user_id = self.user_id;
+        let query = |tables: &RoutinesTables| tables.versions.get(&user_id).copied().unwrap_or(0);
+        self.data.read(query).await
+    }
+
+    async fn set_version(&mut self, version: i32) -> Result<(), Fault> {
+        let user_id = self.user_id;
+        let change = move |tables: &mut RoutinesTables| {
+            let previous = tables.versions.insert(user_id, version).unwrap_or(0);
+            assert!(version == previous + 1);
+        };
+        self.data.write(change).await
     }
 }
 

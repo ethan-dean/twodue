@@ -1,6 +1,7 @@
 use foundation::fault::Fault;
 use foundation::ports::Clock;
 use foundation::text::{ITEM_TEXT, check_text_pure};
+use foundation::version::{Edit, Versioned, accept_edit};
 use std::sync::Arc;
 
 use crate::items::{
@@ -72,17 +73,24 @@ async fn check_name_free(transaction: Transaction<'_>, name: &str) -> Result<(),
 }
 
 impl ListsService {
-    async fn finish(
+    async fn begin(&self, edit: Edit) -> Result<Box<dyn ListsTransaction>, Fault> {
+        let mut transaction = self.store.write(edit.user_id).await?;
+        accept_edit(transaction.as_mut(), edit).await?;
+        Ok(transaction)
+    }
+
+    pub(crate) async fn finish(
         &self,
         mut transaction: Box<dyn ListsTransaction>,
-        user_id: i32,
-        list_id: i32,
+        edit: Edit,
+        list_id: Option<i32>,
         action: ListAction,
     ) -> Result<(), Fault> {
-        assert!(user_id > 0);
-        assert!(list_id > 0);
+        assert!(edit.version > 0);
+        assert!(list_id.is_none_or(|id| id > 0));
         let event = ListEvent {
-            user_id,
+            user_id: edit.user_id,
+            version: edit.version,
             list_id,
             action,
             at: self.clock.now(),
@@ -91,63 +99,69 @@ impl ListsService {
         transaction.commit().await
     }
 
-    pub async fn lists(&self, user_id: i32) -> Result<Vec<List>, Fault> {
+    pub async fn lists(&self, user_id: i32) -> Result<Versioned<Vec<List>>, Fault> {
         let mut transaction = self.store.read(user_id).await?;
-        Ok(lists_ordered_pure(transaction.lists().await?))
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: lists_ordered_pure(transaction.lists().await?),
+        })
     }
 
-    pub async fn items(&self, user_id: i32, list_id: i32) -> Result<Vec<Item>, Fault> {
+    pub async fn items(&self, user_id: i32, list_id: i32) -> Result<Versioned<Vec<Item>>, Fault> {
         let mut transaction = self.store.read(user_id).await?;
         owned_list(transaction.as_mut(), user_id, list_id).await?;
-        Ok(ordered_pure(transaction.items(vec![list_id]).await?))
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: ordered_pure(transaction.items(vec![list_id]).await?),
+        })
     }
 
-    pub async fn create_list(&self, user_id: i32, name: String) -> Result<List, Fault> {
+    pub async fn create_list(&self, edit: Edit, name: String) -> Result<List, Fault> {
         check_text_pure(&name, messages::LIST_NAME)?;
-        let mut transaction = self.store.write(user_id).await?;
+        let mut transaction = self.begin(edit).await?;
         check_name_free(transaction.as_mut(), &name).await?;
         let ids = transaction.insert_lists(vec![name.clone()]).await?;
         assert!(ids.len() == 1);
-        self.finish(transaction, user_id, ids[0], ListAction::ListCreated)
+        self.finish(transaction, edit, Some(ids[0]), ListAction::ListCreated)
             .await?;
         Ok(List {
             id: ids[0],
-            user_id,
+            user_id: edit.user_id,
             name,
         })
     }
 
-    pub async fn rename_list(&self, user_id: i32, id: i32, name: String) -> Result<List, Fault> {
+    pub async fn rename_list(&self, edit: Edit, id: i32, name: String) -> Result<List, Fault> {
         check_text_pure(&name, messages::LIST_NAME)?;
-        let mut transaction = self.store.write(user_id).await?;
-        let list = owned_list(transaction.as_mut(), user_id, id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let list = owned_list(transaction.as_mut(), edit.user_id, id).await?;
         if list.name != name {
             check_name_free(transaction.as_mut(), &name).await?;
             transaction.rename_list(id, name.clone()).await?;
         }
-        self.finish(transaction, user_id, id, ListAction::ListUpdated)
+        self.finish(transaction, edit, Some(id), ListAction::ListUpdated)
             .await?;
         Ok(List { name, ..list })
     }
 
-    pub async fn delete_list(&self, user_id: i32, id: i32) -> Result<(), Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        owned_list(transaction.as_mut(), user_id, id).await?;
+    pub async fn delete_list(&self, edit: Edit, id: i32) -> Result<(), Fault> {
+        let mut transaction = self.begin(edit).await?;
+        owned_list(transaction.as_mut(), edit.user_id, id).await?;
         transaction.delete_list(id).await?;
-        self.finish(transaction, user_id, id, ListAction::ListDeleted)
+        self.finish(transaction, edit, Some(id), ListAction::ListDeleted)
             .await
     }
 
     pub async fn create_item(
         &self,
-        user_id: i32,
+        edit: Edit,
         list_id: i32,
         text: String,
         position: Option<i32>,
     ) -> Result<Item, Fault> {
         check_text_pure(&text, ITEM_TEXT)?;
-        let mut transaction = self.store.write(user_id).await?;
-        owned_list(transaction.as_mut(), user_id, list_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        owned_list(transaction.as_mut(), edit.user_id, list_id).await?;
         let before = ordered_pure(transaction.items(vec![list_id]).await?);
         let item = Item {
             id: None,
@@ -163,64 +177,64 @@ impl ListsService {
         let ids = transaction.insert_items(vec![item.clone()]).await?;
         item.id = ids.first().copied();
         assert!(item.id.is_some());
-        self.finish(transaction, user_id, list_id, ListAction::TodosUpdated)
+        self.finish(transaction, edit, Some(list_id), ListAction::TodosUpdated)
             .await?;
         Ok(item)
     }
 
     pub async fn update_item_text(
         &self,
-        user_id: i32,
+        edit: Edit,
         list_id: i32,
         id: i32,
         text: String,
     ) -> Result<Item, Fault> {
         check_text_pure(&text, ITEM_TEXT)?;
-        let mut transaction = self.store.write(user_id).await?;
-        let (items, index) = located_items(transaction.as_mut(), user_id, list_id, id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let (items, index) = located_items(transaction.as_mut(), edit.user_id, list_id, id).await?;
         let item = Item {
             text,
             ..items[index].clone()
         };
         transaction.update_items(vec![item.clone()]).await?;
-        self.finish(transaction, user_id, list_id, ListAction::TodosUpdated)
+        self.finish(transaction, edit, Some(list_id), ListAction::TodosUpdated)
             .await?;
         Ok(item)
     }
 
     pub async fn update_item_position(
         &self,
-        user_id: i32,
+        edit: Edit,
         list_id: i32,
         id: i32,
         position: i32,
     ) -> Result<Item, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let (before, index) = located_items(transaction.as_mut(), user_id, list_id, id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let (before, index) =
+            located_items(transaction.as_mut(), edit.user_id, list_id, id).await?;
         let after = reorder_pure(before.clone(), index, position)?;
-        self.save_item(transaction, user_id, id, &before, &after)
-            .await
+        self.save_item(transaction, edit, id, &before, &after).await
     }
 
     pub async fn set_item_completed(
         &self,
-        user_id: i32,
+        edit: Edit,
         list_id: i32,
         id: i32,
         is_completed: bool,
     ) -> Result<Item, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let (before, index) = located_items(transaction.as_mut(), user_id, list_id, id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let (before, index) =
+            located_items(transaction.as_mut(), edit.user_id, list_id, id).await?;
         let completed_at = is_completed.then(|| self.clock.now());
         let after = set_completed_pure(before.clone(), index, completed_at);
-        self.save_item(transaction, user_id, id, &before, &after)
-            .await
+        self.save_item(transaction, edit, id, &before, &after).await
     }
 
     async fn save_item(
         &self,
         mut transaction: Box<dyn ListsTransaction>,
-        user_id: i32,
+        edit: Edit,
         id: i32,
         before: &[Item],
         after: &[Item],
@@ -229,19 +243,25 @@ impl ListsService {
         save_changes(transaction.as_mut(), before, after).await?;
         let item = after.iter().find(|item| item.id == Some(id));
         let item = item.expect("reordering keeps every item").clone();
-        self.finish(transaction, user_id, item.list_id, ListAction::TodosUpdated)
-            .await?;
+        self.finish(
+            transaction,
+            edit,
+            Some(item.list_id),
+            ListAction::TodosUpdated,
+        )
+        .await?;
         Ok(item)
     }
 
-    pub async fn delete_item(&self, user_id: i32, list_id: i32, id: i32) -> Result<(), Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let (before, index) = located_items(transaction.as_mut(), user_id, list_id, id).await?;
+    pub async fn delete_item(&self, edit: Edit, list_id: i32, id: i32) -> Result<(), Fault> {
+        let mut transaction = self.begin(edit).await?;
+        let (before, index) =
+            located_items(transaction.as_mut(), edit.user_id, list_id, id).await?;
         let mut remaining = before.clone();
         remaining.remove(index);
         transaction.delete_item(id).await?;
         save_changes(transaction.as_mut(), &before, &numbered_pure(remaining)).await?;
-        self.finish(transaction, user_id, list_id, ListAction::TodosUpdated)
+        self.finish(transaction, edit, Some(list_id), ListAction::TodosUpdated)
             .await
     }
 }

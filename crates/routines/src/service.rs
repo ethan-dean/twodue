@@ -3,6 +3,7 @@ use foundation::fault::Fault;
 use foundation::ports::Clock;
 use foundation::text::{ITEM_TEXT, check_text_pure, is_blank_pure};
 use foundation::timezones::Timezones;
+use foundation::version::{Edit, Versioned, accept_edit};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -158,17 +159,24 @@ impl RoutinesService {
         self.timezones.today(user_id, self.clock.now()).await
     }
 
-    async fn finish(
+    async fn begin(&self, edit: Edit) -> Result<Box<dyn RoutinesTransaction>, Fault> {
+        let mut transaction = self.store.write(edit.user_id).await?;
+        accept_edit(transaction.as_mut(), edit).await?;
+        Ok(transaction)
+    }
+
+    pub(crate) async fn finish(
         &self,
         mut transaction: Box<dyn RoutinesTransaction>,
-        user_id: i32,
-        routine_id: i32,
+        edit: Edit,
+        routine_id: Option<i32>,
         action: RoutineAction,
     ) -> Result<(), Fault> {
-        assert!(user_id > 0);
-        assert!(routine_id > 0);
+        assert!(edit.version > 0);
+        assert!(routine_id.is_none_or(|id| id > 0));
         let event = RoutineEvent {
-            user_id,
+            user_id: edit.user_id,
+            version: edit.version,
             routine_id,
             action,
             at: self.clock.now(),
@@ -177,7 +185,7 @@ impl RoutinesService {
         transaction.commit().await
     }
 
-    pub async fn routines(&self, user_id: i32) -> Result<Vec<RoutineSummary>, Fault> {
+    pub async fn routines(&self, user_id: i32) -> Result<Versioned<Vec<RoutineSummary>>, Fault> {
         let mut transaction = self.store.read(user_id).await?;
         let routines = routines_ordered_pure(transaction.routines().await?);
         let ids = routines.iter().map(|routine| routine.id).collect();
@@ -186,37 +194,44 @@ impl RoutinesService {
             step_count: counts.get(&routine.id).copied().unwrap_or(0),
             routine,
         };
-        Ok(routines.into_iter().map(summary).collect())
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: routines.into_iter().map(summary).collect(),
+        })
     }
 
-    pub async fn routine(&self, user_id: i32, id: i32) -> Result<RoutineDetail, Fault> {
+    pub async fn routine(&self, user_id: i32, id: i32) -> Result<Versioned<RoutineDetail>, Fault> {
         let mut transaction = self.store.read(user_id).await?;
         let routine = owned_routine(transaction.as_mut(), user_id, id).await?;
         let steps = ordered_pure(transaction.steps(vec![id]).await?);
         let schedules = schedules_ordered_pure(transaction.schedules(vec![id]).await?);
-        Ok(RoutineDetail {
-            routine,
-            steps,
-            schedules,
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: RoutineDetail {
+                routine,
+                steps,
+                schedules,
+            },
         })
     }
 
-    pub async fn create_routine(
-        &self,
-        user_id: i32,
-        name: String,
-    ) -> Result<RoutineSummary, Fault> {
+    pub async fn create_routine(&self, edit: Edit, name: String) -> Result<RoutineSummary, Fault> {
         check_text_pure(&name, messages::ROUTINE_NAME)?;
-        let mut transaction = self.store.write(user_id).await?;
+        let mut transaction = self.begin(edit).await?;
         check_name_free(transaction.as_mut(), &name).await?;
         let ids = transaction.insert_routines(vec![name.clone()]).await?;
         assert!(ids.len() == 1);
-        self.finish(transaction, user_id, ids[0], RoutineAction::RoutineCreated)
-            .await?;
+        self.finish(
+            transaction,
+            edit,
+            Some(ids[0]),
+            RoutineAction::RoutineCreated,
+        )
+        .await?;
         Ok(RoutineSummary {
             routine: Routine {
                 id: ids[0],
-                user_id,
+                user_id: edit.user_id,
                 name,
             },
             step_count: 0,
@@ -225,19 +240,19 @@ impl RoutinesService {
 
     pub async fn rename_routine(
         &self,
-        user_id: i32,
+        edit: Edit,
         id: i32,
         name: String,
     ) -> Result<RoutineSummary, Fault> {
         check_text_pure(&name, messages::ROUTINE_NAME)?;
-        let mut transaction = self.store.write(user_id).await?;
-        let routine = owned_routine(transaction.as_mut(), user_id, id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let routine = owned_routine(transaction.as_mut(), edit.user_id, id).await?;
         if routine.name != name {
             check_name_free(transaction.as_mut(), &name).await?;
             transaction.rename_routine(id, name.clone()).await?;
         }
         let step_count = count_pure(&transaction.steps(vec![id]).await?);
-        self.finish(transaction, user_id, id, RoutineAction::RoutineUpdated)
+        self.finish(transaction, edit, Some(id), RoutineAction::RoutineUpdated)
             .await?;
         Ok(RoutineSummary {
             routine: Routine { name, ..routine },
@@ -245,17 +260,17 @@ impl RoutinesService {
         })
     }
 
-    pub async fn delete_routine(&self, user_id: i32, id: i32) -> Result<(), Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        owned_routine(transaction.as_mut(), user_id, id).await?;
+    pub async fn delete_routine(&self, edit: Edit, id: i32) -> Result<(), Fault> {
+        let mut transaction = self.begin(edit).await?;
+        owned_routine(transaction.as_mut(), edit.user_id, id).await?;
         transaction.delete_routine(id).await?;
-        self.finish(transaction, user_id, id, RoutineAction::RoutineDeleted)
+        self.finish(transaction, edit, Some(id), RoutineAction::RoutineDeleted)
             .await
     }
 
     pub async fn create_step(
         &self,
-        user_id: i32,
+        edit: Edit,
         routine_id: i32,
         text: String,
         notes: Option<String>,
@@ -263,8 +278,8 @@ impl RoutinesService {
     ) -> Result<Step, Fault> {
         check_text_pure(&text, ITEM_TEXT)?;
         check_notes_pure(notes.as_deref())?;
-        let mut transaction = self.store.write(user_id).await?;
-        owned_routine(transaction.as_mut(), user_id, routine_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        owned_routine(transaction.as_mut(), edit.user_id, routine_id).await?;
         let before = ordered_pure(transaction.steps(vec![routine_id]).await?);
         let notes = clean_notes_pure(notes);
         let step = Step {
@@ -285,8 +300,8 @@ impl RoutinesService {
         assert!(step.id.is_some());
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::RoutineUpdated,
         )
         .await?;
@@ -295,15 +310,15 @@ impl RoutinesService {
 
     pub async fn update_step_text(
         &self,
-        user_id: i32,
+        edit: Edit,
         routine_id: i32,
         step_id: i32,
         text: String,
     ) -> Result<Step, Fault> {
         check_text_pure(&text, ITEM_TEXT)?;
-        let mut transaction = self.store.write(user_id).await?;
+        let mut transaction = self.begin(edit).await?;
         let (steps, index) =
-            located_steps(transaction.as_mut(), user_id, routine_id, step_id).await?;
+            located_steps(transaction.as_mut(), edit.user_id, routine_id, step_id).await?;
         let step = Step {
             text,
             ..steps[index].clone()
@@ -311,8 +326,8 @@ impl RoutinesService {
         transaction.update_steps(vec![step.clone()]).await?;
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::RoutineUpdated,
         )
         .await?;
@@ -321,15 +336,15 @@ impl RoutinesService {
 
     pub async fn update_step_notes(
         &self,
-        user_id: i32,
+        edit: Edit,
         routine_id: i32,
         step_id: i32,
         notes: Option<String>,
     ) -> Result<Step, Fault> {
         check_notes_pure(notes.as_deref())?;
-        let mut transaction = self.store.write(user_id).await?;
+        let mut transaction = self.begin(edit).await?;
         let (steps, index) =
-            located_steps(transaction.as_mut(), user_id, routine_id, step_id).await?;
+            located_steps(transaction.as_mut(), edit.user_id, routine_id, step_id).await?;
         let step = Step {
             notes: clean_notes_pure(notes),
             ..steps[index].clone()
@@ -337,8 +352,8 @@ impl RoutinesService {
         transaction.update_steps(vec![step.clone()]).await?;
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::RoutineUpdated,
         )
         .await?;
@@ -347,21 +362,21 @@ impl RoutinesService {
 
     pub async fn update_step_position(
         &self,
-        user_id: i32,
+        edit: Edit,
         routine_id: i32,
         step_id: i32,
         position: i32,
     ) -> Result<Step, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
+        let mut transaction = self.begin(edit).await?;
         let (before, index) =
-            located_steps(transaction.as_mut(), user_id, routine_id, step_id).await?;
+            located_steps(transaction.as_mut(), edit.user_id, routine_id, step_id).await?;
         let after = reorder_pure(before.clone(), index, position)?;
         save_changes(transaction.as_mut(), &before, &after).await?;
         let step = after.into_iter().find(|step| step.id == Some(step_id));
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::RoutineUpdated,
         )
         .await?;
@@ -370,21 +385,21 @@ impl RoutinesService {
 
     pub async fn delete_step(
         &self,
-        user_id: i32,
+        edit: Edit,
         routine_id: i32,
         step_id: i32,
     ) -> Result<(), Fault> {
-        let mut transaction = self.store.write(user_id).await?;
+        let mut transaction = self.begin(edit).await?;
         let (before, index) =
-            located_steps(transaction.as_mut(), user_id, routine_id, step_id).await?;
+            located_steps(transaction.as_mut(), edit.user_id, routine_id, step_id).await?;
         let mut remaining = before.clone();
         remaining.remove(index);
         transaction.delete_step(step_id).await?;
         save_changes(transaction.as_mut(), &before, &numbered_pure(remaining)).await?;
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::RoutineUpdated,
         )
         .await
@@ -392,13 +407,13 @@ impl RoutinesService {
 
     pub async fn set_schedules(
         &self,
-        user_id: i32,
+        edit: Edit,
         routine_id: i32,
         entries: Vec<(i32, Option<NaiveTime>)>,
     ) -> Result<Vec<Schedule>, Fault> {
         let mut schedules = schedules_pure(routine_id, &entries)?;
-        let mut transaction = self.store.write(user_id).await?;
-        owned_routine(transaction.as_mut(), user_id, routine_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        owned_routine(transaction.as_mut(), edit.user_id, routine_id).await?;
         transaction.delete_schedules(routine_id).await?;
         if !schedules.is_empty() {
             let ids = transaction.insert_schedules(schedules.clone()).await?;
@@ -409,15 +424,15 @@ impl RoutinesService {
         }
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::RoutineUpdated,
         )
         .await?;
         Ok(schedules)
     }
 
-    pub async fn prompts(&self, user_id: i32) -> Result<Vec<Prompt>, Fault> {
+    pub async fn prompts(&self, user_id: i32) -> Result<Versioned<Vec<Prompt>>, Fault> {
         let today = self.today(user_id).await?;
         let mut transaction = self.store.read(user_id).await?;
         let routines = routines_ordered_pure(transaction.routines().await?);
@@ -440,42 +455,58 @@ impl RoutinesService {
                 routine,
             })
         };
-        Ok(routines.into_iter().filter_map(prompt).collect())
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: routines.into_iter().filter_map(prompt).collect(),
+        })
     }
 
-    pub async fn dismiss(&self, user_id: i32, routine_id: i32) -> Result<(), Fault> {
-        let today = self.today(user_id).await?;
-        let mut transaction = self.store.write(user_id).await?;
-        owned_routine(transaction.as_mut(), user_id, routine_id).await?;
+    pub async fn dismiss(&self, edit: Edit, routine_id: i32) -> Result<(), Fault> {
+        let today = self.today(edit.user_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        owned_routine(transaction.as_mut(), edit.user_id, routine_id).await?;
         transaction.dismiss(routine_id, today).await?;
-        transaction.commit().await
+        self.finish(
+            transaction,
+            edit,
+            Some(routine_id),
+            RoutineAction::PromptDismissed,
+        )
+        .await
     }
 
     pub async fn active(
         &self,
         user_id: i32,
         routine_id: i32,
-    ) -> Result<Option<ExecutionDetail>, Fault> {
+    ) -> Result<Versioned<Option<ExecutionDetail>>, Fault> {
         let mut transaction = self.store.read(user_id).await?;
         let routine = owned_routine(transaction.as_mut(), user_id, routine_id).await?;
-        let Some(execution) = transaction.active_execution(routine_id).await? else {
-            return Ok(None);
-        };
-        load_detail(transaction.as_mut(), execution, routine.name)
-            .await
-            .map(Some)
+        let mut data = None;
+        if let Some(execution) = transaction.active_execution(routine_id).await? {
+            let detail = load_detail(transaction.as_mut(), execution, routine.name).await?;
+            data = Some(detail);
+        }
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data,
+        })
     }
 
-    pub async fn start(&self, user_id: i32, routine_id: i32) -> Result<ExecutionDetail, Fault> {
-        let today = self.today(user_id).await?;
-        let mut transaction = self.store.write(user_id).await?;
-        let routine = owned_routine(transaction.as_mut(), user_id, routine_id).await?;
+    pub async fn start(&self, edit: Edit, routine_id: i32) -> Result<ExecutionDetail, Fault> {
+        let today = self.today(edit.user_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let routine = owned_routine(transaction.as_mut(), edit.user_id, routine_id).await?;
         if let Some(execution) = transaction.active_execution(routine_id).await? {
-            return load_detail(transaction.as_mut(), execution, routine.name).await;
+            let detail = load_detail(transaction.as_mut(), execution, routine.name).await?;
+            let action = RoutineAction::ExecutionStarted;
+            self.finish(transaction, edit, Some(routine_id), action)
+                .await?;
+            return Ok(detail);
         }
         let execution = Execution {
             id: None,
-            user_id,
+            user_id: edit.user_id,
             routine_id,
             date: today,
             started_at: self.clock.now(),
@@ -487,8 +518,8 @@ impl RoutinesService {
         let detail = load_detail(transaction.as_mut(), execution, routine.name).await?;
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::ExecutionStarted,
         )
         .await?;
@@ -497,13 +528,13 @@ impl RoutinesService {
 
     pub async fn quick_complete(
         &self,
-        user_id: i32,
+        edit: Edit,
         routine_id: i32,
         completed_step_ids: Vec<i32>,
     ) -> Result<ExecutionDetail, Fault> {
-        let today = self.today(user_id).await?;
-        let mut transaction = self.store.write(user_id).await?;
-        let routine = owned_routine(transaction.as_mut(), user_id, routine_id).await?;
+        let today = self.today(edit.user_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let routine = owned_routine(transaction.as_mut(), edit.user_id, routine_id).await?;
         if transaction.completed_on(today).await?.contains(&routine_id) {
             return Err(Fault::rejected_pure(messages::COMPLETED_TODAY));
         }
@@ -514,7 +545,7 @@ impl RoutinesService {
         }
         let execution = Execution {
             id: None,
-            user_id,
+            user_id: edit.user_id,
             routine_id,
             date: today,
             started_at: now,
@@ -534,8 +565,8 @@ impl RoutinesService {
         let detail = load_detail(transaction.as_mut(), execution, routine.name).await?;
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::ExecutionCompleted,
         )
         .await?;
@@ -544,7 +575,7 @@ impl RoutinesService {
 
     pub async fn complete_step(
         &self,
-        user_id: i32,
+        edit: Edit,
         execution_id: i32,
         step_id: i32,
         action: &str,
@@ -552,8 +583,8 @@ impl RoutinesService {
         if is_blank_pure(action) {
             return Err(Fault::rejected_pure(messages::ACTION_REQUIRED));
         }
-        let mut transaction = self.store.write(user_id).await?;
-        let execution = owned_execution(transaction.as_mut(), user_id, execution_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let execution = owned_execution(transaction.as_mut(), edit.user_id, execution_id).await?;
         if execution.status != ExecutionStatus::InProgress {
             return Err(Fault::rejected_pure(messages::EXECUTION_LOCKED));
         }
@@ -575,8 +606,8 @@ impl RoutinesService {
         let routine_id = execution.routine_id;
         self.finish(
             transaction,
-            user_id,
-            routine_id,
+            edit,
+            Some(routine_id),
             RoutineAction::StepCompleted,
         )
         .await?;
@@ -585,25 +616,26 @@ impl RoutinesService {
 
     pub async fn end_execution(
         &self,
-        user_id: i32,
+        edit: Edit,
         execution_id: i32,
         status: ExecutionStatus,
     ) -> Result<ExecutionDetail, Fault> {
-        let mut transaction = self.store.write(user_id).await?;
-        let execution = owned_execution(transaction.as_mut(), user_id, execution_id).await?;
+        let mut transaction = self.begin(edit).await?;
+        let execution = owned_execution(transaction.as_mut(), edit.user_id, execution_id).await?;
         if execution.status != ExecutionStatus::InProgress {
             return Err(Fault::rejected_pure(messages::EXECUTION_FINISHED));
         }
         let execution = finished_pure(execution, status, self.clock.now());
         transaction.finish_execution(execution).await?;
-        let routine = owned_routine(transaction.as_mut(), user_id, execution.routine_id).await?;
+        let routine =
+            owned_routine(transaction.as_mut(), edit.user_id, execution.routine_id).await?;
         let detail = load_detail(transaction.as_mut(), execution, routine.name).await?;
         let action = if status == ExecutionStatus::Completed {
             RoutineAction::ExecutionCompleted
         } else {
             RoutineAction::ExecutionAbandoned
         };
-        self.finish(transaction, user_id, execution.routine_id, action)
+        self.finish(transaction, edit, Some(execution.routine_id), action)
             .await?;
         Ok(detail)
     }
@@ -613,7 +645,7 @@ impl RoutinesService {
         user_id: i32,
         routine_id: i32,
         range: Range,
-    ) -> Result<Analytics, Fault> {
+    ) -> Result<Versioned<Analytics>, Fault> {
         let today = self.today(user_id).await?;
         let mut transaction = self.store.read(user_id).await?;
         let routine = owned_routine(transaction.as_mut(), user_id, routine_id).await?;
@@ -622,7 +654,7 @@ impl RoutinesService {
             .iter()
             .filter_map(|execution| execution.id)
             .collect();
-        Ok(analytics_pure(AnalyticsInput {
+        let input = AnalyticsInput {
             routine,
             range,
             today,
@@ -631,7 +663,11 @@ impl RoutinesService {
             completed_dates: transaction.completed_dates(routine_id).await?,
             steps: ordered_pure(transaction.steps(vec![routine_id]).await?),
             step_completions: transaction.step_completions(ids).await?,
-        }))
+        };
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: analytics_pure(input),
+        })
     }
 
     pub async fn history(
@@ -639,7 +675,7 @@ impl RoutinesService {
         user_id: i32,
         routine_id: i32,
         range: Range,
-    ) -> Result<Vec<HistoryEntry>, Fault> {
+    ) -> Result<Versioned<Vec<HistoryEntry>>, Fault> {
         let mut transaction = self.store.read(user_id).await?;
         owned_routine(transaction.as_mut(), user_id, routine_id).await?;
         let executions = transaction.executions(routine_id, range).await?;
@@ -648,6 +684,9 @@ impl RoutinesService {
             .filter_map(|execution| execution.id)
             .collect();
         let completions = transaction.step_completions(ids).await?;
-        Ok(history_pure(executions, &completions))
+        Ok(Versioned {
+            version: transaction.version().await?,
+            data: history_pure(executions, &completions),
+        })
     }
 }
