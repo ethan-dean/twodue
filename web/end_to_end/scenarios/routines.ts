@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
-import { textsBecome, type Account, type Scenario, type World } from '../harness.ts';
+import { drag, textsBecome, type Account, type Scenario, type World } from '../harness.ts';
 
 const createRoutine = async (page: Page, name: string, steps: string[]): Promise<void> => {
   await page.getByTitle('New routine').click();
@@ -23,9 +23,8 @@ const editing: Scenario = {
     const page = await world.signedIn(account, '/routines');
     await createRoutine(page, 'Morning', ['shower', 'coffee', 'shave']);
     const other = await world.signedIn(account, '/routines');
-    await page
-      .locator('.routine-step-item', { hasText: 'shower' })
-      .dragTo(page.locator('.routine-step-item', { hasText: 'shave' }));
+    const row = (text: string) => page.locator('.routine-step-item', { hasText: text });
+    await drag(page, row('shower').locator('.step-drag-handle'), row('shave'));
     await textsBecome(steps(page), ['coffee', 'shave', 'shower']);
     await textsBecome(steps(other), ['coffee', 'shave', 'shower']);
     await steps(page).nth(0).click();
@@ -70,6 +69,11 @@ const execution: Scenario = {
     await page.waitForURL(/routines\/\d+$/);
     await page.getByTitle('Toggle analytics').click();
     await page.locator('.calendar-days .calendar-day.completed .day-indicator').waitFor();
+    const names = await page.locator('.analytics-calendar .calendar-weekdays').boundingBox();
+    const days = await page.locator('.analytics-calendar .calendar-days').boundingBox();
+    assert.ok(names && days, 'the calendar is visible');
+    assert.ok(names.y + names.height <= days.y, 'the names are above the days');
+    assert.deepEqual([names.x, names.width], [days.x, days.width]);
     await textsBecome(page.locator('.summary-value'), ['1', '0']);
     await textsBecome(page.locator('.step-rate'), ['100%', '0%']);
     await page.getByRole('button', { name: 'Start' }).click();

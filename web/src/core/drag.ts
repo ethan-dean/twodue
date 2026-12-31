@@ -16,6 +16,7 @@ const SHIFT_MS = 200;
 const CLICK_BLOCKED_MS = 50;
 const FRAME_MS_MAX = 50;
 const PLACEHOLDER = 'todo-placeholder';
+const TYPING = 'input[type=text], textarea';
 
 export interface DragOptions {
   closeness: () => Closeness;
@@ -324,7 +325,9 @@ export const draggable = (container: HTMLElement, options: DragOptions) => {
   return (event: PointerEvent): void => {
     const isTouch = event.pointerType === 'touch';
     if (isTouch || !event.isPrimary || event.button !== 0 || !options.isEnabled()) return;
-    const row = (event.target as Element).closest<HTMLElement>('[data-drag-key]');
+    const target = event.target as Element;
+    if (target.closest(TYPING)) return;
+    const row = target.closest<HTMLElement>('[data-drag-key]');
     if (!row || !container.contains(row)) return;
     current?.cancel();
     returning?.finish();

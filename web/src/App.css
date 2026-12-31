@@ -1943,10 +1943,6 @@ body {
   background: var(--bg-hover);
 }
 
-.routine-step-item.dragging {
-  opacity: 0.5;
-}
-
 .step-drag-handle {
   color: var(--text-disabled);
   cursor: grab;
@@ -2467,6 +2463,10 @@ body {
   margin-bottom: 1rem;
 }
 
+.analytics-calendar .calendar-grid {
+  display: block;
+}
+
 .calendar-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -2548,6 +2548,10 @@ body {
 
 .calendar-day.in-progress .day-indicator {
   background: var(--color-warning);
+}
+
+.analytics-calendar .calendar-day {
+  cursor: default;
 }
 
 .calendar-legend {
