@@ -8,7 +8,7 @@ import type { Step } from '../stores/routineState';
 import { routineStore } from '../stores/routineStore';
 import { sortedPure } from '../utils/ordering';
 import { add, confirmButton, editWithButtons, InlineEdit } from './editing';
-import { stepNotes, type NotesClasses } from './stepNotes';
+import { notesClassPure, notesTextPure, stepNotes, type NotesClasses } from './stepNotes';
 
 const NOTES_CLASSES: NotesClasses = {
   edit: 'step-notes-edit',
@@ -62,7 +62,15 @@ const stepPreview = ({ step, index }: Entry): HTMLElement =>
       'div',
       { class: 'step-content' },
       element('span', { class: 'step-text' }, step.text),
-      step.notes && element('span', { class: 'step-notes' }, step.notes)
+      element(
+        'div',
+        { class: NOTES_CLASSES.display },
+        element(
+          'span',
+          { class: notesClassPure(NOTES_CLASSES.notes, step.notes) },
+          notesTextPure(step.notes)
+        )
+      )
     )
   );
 

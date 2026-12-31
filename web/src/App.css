@@ -1962,6 +1962,7 @@ body {
 
 .step-text {
   flex: 1;
+  overflow-wrap: anywhere;
   color: var(--text-primary);
   cursor: text;
 }
@@ -1988,7 +1989,6 @@ body {
   gap: 0.5rem;
   cursor: pointer;
   padding: 0.25rem 0.5rem;
-  margin-left: -0.5rem;
   border-radius: 4px;
   transition:
     background 0.2s,
@@ -2001,6 +2001,9 @@ body {
 }
 
 .step-notes {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 0.85rem;
   color: var(--text-secondary);
 }
@@ -2011,6 +2014,7 @@ body {
 }
 
 .step-notes-display .notes-edit-icon {
+  flex-shrink: 0;
   color: var(--text-disabled);
   opacity: 0;
   transition: opacity 0.2s;
@@ -2235,6 +2239,9 @@ body {
 }
 
 .current-step-notes {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
   margin: 0;
   font-size: 0.9rem;

@@ -122,4 +122,32 @@ const prompts: Scenario = {
   },
 };
 
-export const routineScenarios = [editing, execution, prompts];
+const notes: Scenario = {
+  name: 'routines notes keep their lines and stay inside the step',
+  run: async world => {
+    const page = await world.signedIn(await world.account(), '/routines');
+    await createRoutine(page, 'Morning', ['shower', 'coffee']);
+    const text = `first\nsecond\n${'unbroken'.repeat(40)}`;
+    await page.locator('.step-notes-display').first().click();
+    await page.getByPlaceholder('Add notes...').fill(text);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await textsBecome(page.locator('.step-notes'), [text, 'Add notes...']);
+    const content = await page.locator('.step-content').first().boundingBox();
+    const shown = await page.locator('.step-notes-display').first().boundingBox();
+    assert.ok(content && shown, 'the notes are visible');
+    assert.deepEqual([shown.x, shown.width], [content.x, content.width]);
+    const handle = await page.locator('.step-drag-handle').nth(1).boundingBox();
+    assert.ok(handle, 'the handle is visible');
+    await page.mouse.move(handle.x + 5, handle.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 5, handle.y + 30, { steps: 4 });
+    await textsBecome(page.locator('.drag-preview .step-notes'), ['Add notes...']);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.locator('.drag-preview').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Start' }).click();
+    await textsBecome(page.locator('.current-step-notes'), [text]);
+  },
+};
+
+export const routineScenarios = [editing, notes, execution, prompts];

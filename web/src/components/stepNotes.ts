@@ -3,6 +3,7 @@ import { valueOf } from '../core/events';
 import { show } from '../core/regions';
 import { State } from '../core/state';
 import { icon } from '../icons/icon';
+import { classesPure } from '../utils/classes';
 
 export interface NotesClasses {
   edit: string;
@@ -22,6 +23,11 @@ interface StepNotes {
   isEditing?: State<boolean>;
   onSave: (notes: string | null) => void;
 }
+
+export const notesClassPure = (className: string, notes: string | null): string =>
+  classesPure(className, !notes && 'placeholder');
+
+export const notesTextPure = (notes: string | null): string => notes || 'Add notes...';
 
 export const stepNotes = ({ notes, classes, onSave, ...rest }: StepNotes): Node => {
   const isEditing = rest.isEditing ?? new State(false);
@@ -71,10 +77,8 @@ export const stepNotes = ({ notes, classes, onSave, ...rest }: StepNotes): Node 
     element(
       'div',
       { class: classes.display, on: { click: begin } },
-      element(
-        'span',
-        { class: () => (notes() ? classes.notes : `${classes.notes} placeholder`) },
-        () => notes() || 'Add notes...'
+      element('span', { class: () => notesClassPure(classes.notes, notes()) }, () =>
+        notesTextPure(notes())
       ),
       icon('edit', rest.iconSize, { class: 'notes-edit-icon' })
     );
