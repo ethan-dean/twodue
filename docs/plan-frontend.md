@@ -52,14 +52,14 @@ Done against the React app, before replacing anything.
 - [x] The full browser suite passes on the React app.
 
 ## 2. Foundations
-- [ ] A small helper creates elements. User text can only be set as text, never as HTML, and the lint rules refuse HTML insertion anywhere.
-- [ ] A small helper keeps a list on screen in step with its data by key. It moves, adds and removes only what changed, and leaves focus, cursor and scroll position alone.
-- [ ] State lives outside the page. Each part of the page redraws only when the data it shows changes, at most once per frame.
+- [x] A small helper creates elements. User text can only be set as text, never as HTML, and the lint rules refuse HTML insertion anywhere.
+- [x] A small helper keeps a list on screen in step with its data by key. It moves, adds and removes only what changed, and leaves focus, cursor and scroll position alone.
+- [x] State lives outside the page. Each part of the page redraws only when the data it shows changes, at most once per frame.
 - [ ] Every page, dialog and row owns its listeners, timers and subscriptions, and leaving it removes them all.
-- [ ] Rows share one listener per list instead of having their own.
+- [x] Rows share one listener per list instead of having their own.
 - [ ] A small router handles the same addresses, redirects, protected pages and history as today.
-- [ ] Date helpers replace date-fns and stay correct across daylight saving changes, month ends and leap years.
-- [ ] The icons in use are kept in the repo as the same shapes, with lucide's licence.
+- [x] Date helpers replace date-fns and stay correct across daylight saving changes, month ends and leap years.
+- [x] The icons in use are kept in the repo as the same shapes, with lucide's licence.
 
 ## 3. State and sending
 - [ ] The state rules that are already pure functions are kept, not rewritten.

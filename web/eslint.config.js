@@ -22,6 +22,24 @@ export default defineConfig([
     rules: {
       'max-len': ['error', { code: 100 }],
       'max-lines-per-function': ['error', 70],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'MemberExpression[property.name=/^(innerHTML|outerHTML|insertAdjacentHTML|' +
+            'setHTMLUnsafe|createContextualFragment)$/]',
+          message: 'Text is never parsed as HTML.',
+        },
+        {
+          selector: 'MemberExpression[object.name="document"][property.name=/^write(ln)?$/]',
+          message: 'Text is never parsed as HTML.',
+        },
+        { selector: 'NewExpression[callee.name="DOMParser"]', message: 'HTML is never parsed.' },
+      ],
     },
+  },
+  {
+    files: ['src/icons/shapes.ts'],
+    rules: { 'max-len': 'off' },
   },
 ]);
