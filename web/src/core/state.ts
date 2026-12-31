@@ -3,6 +3,7 @@ import { assert } from './assert';
 type Work = () => void;
 
 const FLUSH_ROUNDS_MAX = 100;
+const WATCHERS_RUN_MAX = 1_000_000;
 
 let watching: Watcher | null = null;
 let currentScope: Scope | null = null;
@@ -126,6 +127,15 @@ export const watch = <T>(read: () => T, apply: (value: T) => void): void => {
   watcher.run();
 };
 
+export const derived = <T>(read: () => T): (() => T) => {
+  let state: State<T> | null = null;
+  watch(read, value => {
+    if (state) state.write(value);
+    else state = new State(value);
+  });
+  return () => state!.read();
+};
+
 export const whenShown = (work: Work): void => {
   shown.push(work);
   requestFlush();
@@ -135,10 +145,20 @@ const requestFlush = (): void => {
   if (frame === 0 && !isFlushing) frame = window.requestAnimationFrame(flush);
 };
 
-const runPending = (): void => {
-  const watchers = [...pending].sort((first, second) => first.order - second.order);
+const takeInOrder = (waiting: Watcher[]): Watcher[] => {
+  if (pending.size === 0) return waiting;
+  const all = new Set([...waiting, ...pending]);
   pending = new Set();
-  for (const watcher of watchers) watcher.run();
+  return [...all].sort((first, second) => second.order - first.order);
+};
+
+const runPending = (): void => {
+  let waiting = takeInOrder([]);
+  for (let runs = 0; waiting.length > 0; runs += 1) {
+    assert(runs < WATCHERS_RUN_MAX, 'the page settles');
+    waiting.pop()!.run();
+    waiting = takeInOrder(waiting);
+  }
 };
 
 export const flush = (): void => {

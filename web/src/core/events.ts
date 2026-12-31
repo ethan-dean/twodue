@@ -93,3 +93,31 @@ export const after = (delay_ms: number, work: () => void): void => {
   }, delay_ms);
   onLeave(() => window.clearTimeout(timer));
 };
+
+export class Timer {
+  private timer = 0;
+
+  constructor() {
+    onLeave(() => this.stop());
+  }
+
+  start(delay_ms: number, work: () => void): void {
+    this.stop();
+    this.timer = window.setTimeout(() => {
+      work();
+      flush();
+    }, delay_ms);
+  }
+
+  stop(): void {
+    window.clearTimeout(this.timer);
+  }
+}
+
+export const valueOf = (event: Event): string => (event.target as HTMLInputElement).value;
+
+export const once =
+  (handler: () => void) =>
+  (event: MouseEvent): void => {
+    if (event.detail <= 1) handler();
+  };

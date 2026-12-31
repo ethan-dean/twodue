@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import type { Browser, BrowserContextOptions, Locator, Page } from 'playwright-core';
+import type { Browser, BrowserContextOptions, Locator, Page, Route } from 'playwright-core';
+import operationIds from '../src/services/operations.json' with { type: 'json' };
 
 export const WEB_URL = 'http://localhost:5173';
 const GRAPHQL_URL = 'http://127.0.0.1:4114/graphql';
@@ -89,13 +90,17 @@ export class World {
     this.traffic.set(page, traffic);
   }
 
-  async reloadWhenSaved(page: Page): Promise<void> {
+  async saved(page: Page): Promise<void> {
     const traffic = this.traffic.get(page)!;
     const deadline = Date.now() + ACTION_TIMEOUT_MS;
     while (traffic.inFlight > 0 || Date.now() - traffic.changedAt < SETTLED_MS) {
       assert.ok(Date.now() < deadline, 'the page keeps sending requests');
       await delay(20);
     }
+  }
+
+  async reloadWhenSaved(page: Page): Promise<void> {
+    await this.saved(page);
     await page.reload();
   }
 
@@ -211,3 +216,43 @@ export const emptied = async (input: Locator): Promise<void> => {
   }
   throw new Error('the input was not emptied');
 };
+
+export type Operation = keyof typeof operationIds;
+
+export class Gate {
+  private readonly held: Route[] = [];
+  private isOpen = false;
+
+  static async on(page: Page, operations: Operation[]): Promise<Gate> {
+    const gate = new Gate();
+    const ids = operations.map(operation => operationIds[operation]);
+    await page.route('**/graphql', async route => {
+      const { id } = route.request().postDataJSON().extensions;
+      if (gate.isOpen || !ids.includes(id)) await route.continue();
+      else gate.held.push(route);
+    });
+    return gate;
+  }
+
+  async holds(count: number): Promise<void> {
+    const deadline = Date.now() + ACTION_TIMEOUT_MS;
+    while (this.held.length < count) {
+      assert.ok(Date.now() < deadline, `${count} requests are held`);
+      await delay(20);
+    }
+    assert.equal(this.held.length, count);
+  }
+
+  async open(): Promise<void> {
+    this.isOpen = true;
+    await this.openHeld();
+  }
+
+  async openHeld(): Promise<void> {
+    for (const route of this.held.splice(0)) await route.continue();
+  }
+
+  async fail(): Promise<void> {
+    for (const route of this.held.splice(0)) await route.abort();
+  }
+}

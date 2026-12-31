@@ -36,6 +36,7 @@ const itemKeyPure = (item: LaterListTodo): string => `item-${item.id}`;
 class ListStore extends Store<Lists> {
   readonly selectedId = new State<number | null>(null);
   private readonly keys = new Keys();
+  private readonly preparing = new Set<number>();
   private readonly savedIds = new Map<string, number>();
 
   constructor() {
@@ -55,6 +56,7 @@ class ListStore extends Store<Lists> {
     super.clear();
     this.keys.clear();
     this.savedIds.clear();
+    this.preparing.clear();
     this.selectedId.write(null);
   }
 
@@ -72,8 +74,17 @@ class ListStore extends Store<Lists> {
     if (id !== null) void this.load(() => this.readItems(id));
   }
 
-  prepare(id: number): void {
-    if (!this.ledger.shown.read().items.has(id)) void this.preload(this.reading(id));
+  async prepare(id: number): Promise<void> {
+    if (this.preparing.has(id) || this.ledger.shown.read().items.has(id)) return;
+    this.preparing.add(id);
+    const { fetch, apply } = this.reading(id);
+    await this.preload({
+      key: `prepare ${id}`,
+      fetch,
+      apply: (state: Lists, fetched: LaterListTodo[]) =>
+        state.items.has(id) ? state : apply(state, fetched),
+    });
+    this.preparing.delete(id);
   }
 
   async create(listName: string): Promise<LaterList> {
@@ -111,10 +122,10 @@ class ListStore extends Store<Lists> {
     });
   }
 
-  createItem(listId: number, text: string): void {
+  createItem(listId: number, text: string): Promise<void> {
     const { key, number } = this.keys.next();
     const added = { id: -number, key, text, isCompleted: false, completedAt: null, position: 0 };
-    this.change({
+    return this.request({
       apply: state =>
         itemsChangedPure(state, listId, items => numberedPure([...sortedPure(items), added])),
       send: async () => {

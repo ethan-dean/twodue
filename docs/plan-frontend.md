@@ -55,41 +55,41 @@ Done against the React app, before replacing anything.
 - [x] A small helper creates elements. User text can only be set as text, never as HTML, and the lint rules refuse HTML insertion anywhere.
 - [x] A small helper keeps a list on screen in step with its data by key. It moves, adds and removes only what changed, and leaves focus, cursor and scroll position alone.
 - [x] State lives outside the page. Each part of the page redraws only when the data it shows changes, at most once per frame.
-- [ ] Every page, dialog and row owns its listeners, timers and subscriptions, and leaving it removes them all.
+- [x] Every page, dialog and row owns its listeners, timers and subscriptions, and leaving it removes them all.
 - [x] Rows share one listener per list instead of having their own.
-- [ ] A small router handles the same addresses, redirects, protected pages and history as today.
+- [x] A small router handles the same addresses, redirects, protected pages and history as today.
 - [x] Date helpers replace date-fns and stay correct across daylight saving changes, month ends and leap years.
 - [x] The icons in use are kept in the repo as the same shapes, with lucide's licence.
 
 ## 3. State and sending
-- [ ] The state rules that are already pure functions are kept, not rewritten.
-- [ ] The state is what the server last confirmed plus the changes still being sent, as in the iPhone app. A failed change is undone without disturbing the others.
-- [ ] Changes are sent one at a time per area, in order, with a fixed limit on how many may wait.
-- [ ] A new todo, list item or step shows at once under a temporary key. It can be edited, ticked, moved or deleted straight away, and those changes wait for its real id.
-- [ ] When the real id arrives, the row does not flicker or lose focus.
-- [ ] A new recurring todo shows without its phrase and with the repeat icon at once, using the backend's recurrence rules.
-- [ ] A read that started before a change never overwrites it.
-- [ ] Creating a list or routine still waits for the server, because its name can be refused and its page needs the id.
-- [ ] Logging out clears all state, and nothing from one account is visible to the next.
+- [x] The state rules that are already pure functions are kept, not rewritten.
+- [x] The state is what the server last confirmed plus the changes still being sent, as in the iPhone app. A failed change is undone without disturbing the others.
+- [x] Changes are sent one at a time per area, in order, with a fixed limit on how many may wait.
+- [x] A new todo, list item or step shows at once under a temporary key. It can be edited, ticked, moved or deleted straight away, and those changes wait for its real id.
+- [x] When the real id arrives, the row does not flicker or lose focus.
+- [x] A new recurring todo shows without its phrase and with the repeat icon at once, using the backend's recurrence rules.
+- [x] A read that started before a change never overwrites it.
+- [x] Creating a list or routine still waits for the server, because its name can be refused and its page needs the id.
+- [x] Logging out clears all state, and nothing from one account is visible to the next.
 
 ## 4. Preloading
-- [ ] Once the visible days are loaded, the days one step of the view before and after are loaded in the background.
-- [ ] Going to a preloaded day shows it at once, with no loading state.
-- [ ] Pointing at or pressing a list or routine in the sidebar starts loading it.
-- [ ] Live events also refresh preloaded days, so they are never shown out of date.
-- [ ] Days far from the view are dropped, so memory does not grow while browsing.
-- [ ] Preloading never delays a change or a visible read, and a failed preload shows no error.
+- [x] Once the visible days are loaded, the days one step of the view before and after are loaded in the background.
+- [x] Going to a preloaded day shows it at once, with no loading state.
+- [x] Pointing at or pressing a list or routine in the sidebar starts loading it.
+- [x] Live events also refresh preloaded days, so they are never shown out of date.
+- [x] Days far from the view are dropped, so memory does not grow while browsing.
+- [x] Preloading never delays a change or a visible read, and a failed preload shows no error.
 
 ## 5. Pages and dragging
-- [ ] Landing, login, register, forgot password, reset password and email verification.
-- [ ] Now: single and multiple days, date controls, calendar, phone date strip, adding, editing, ticking, deleting, and deleting all future instances.
-- [ ] Later: sidebar, list page, items, renaming and deleting.
-- [ ] Routines: sidebar, steps, notes, schedules, prompts, running a routine, partial completion and analytics.
-- [ ] Settings: theme, accent colour, timezone, import, export and logout. Saved preferences keep their names in the browser, so nobody is logged out or loses a setting.
-- [ ] Dragging todos and list items works as today with mouse and touch: start distance, preview, rows making room, moving between days, scrolling near the edges, and cancelling.
-- [ ] Dragging changes only position while moving, reads the layout once per frame at most, and does not redraw the lists.
-- [ ] Animations that watch every property are narrowed to the ones that change, with the same look.
-- [ ] Style rules that nothing uses are removed.
+- [x] Landing, login, register, forgot password, reset password and email verification.
+- [x] Now: single and multiple days, date controls, calendar, phone date strip, adding, editing, ticking, deleting, and deleting all future instances.
+- [x] Later: sidebar, list page, items, renaming and deleting.
+- [x] Routines: sidebar, steps, notes, schedules, prompts, running a routine, partial completion and analytics.
+- [x] Settings: theme, accent colour, timezone, import, export and logout. Saved preferences keep their names in the browser, so nobody is logged out or loses a setting.
+- [x] Dragging todos and list items works as today with mouse and touch: start distance, preview, rows making room, moving between days, scrolling near the edges, and cancelling.
+- [x] Dragging changes only position while moving, reads the layout once per frame at most, and does not redraw the lists.
+- [x] Animations that watch every property are narrowed to the ones that change, with the same look.
+- [x] Style rules that nothing uses are removed.
 
 ## 6. Finish part A
 - [ ] React and the other libraries are gone from `web/`, including their lint and build plugins. The app has no runtime dependencies.

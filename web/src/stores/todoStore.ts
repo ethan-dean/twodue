@@ -141,10 +141,10 @@ class TodoStore extends Store<Todos> {
     void this.readView();
   }
 
-  create(text: string, day: Day): void {
+  create(text: string, day: Day): Promise<void> {
     const { key, number } = this.keys.next();
     const added = { ...newTodoPure(text, day, today(), number), key };
-    this.change({
+    return this.request({
       apply: todos => addedPure(todos, added),
       send: () => todoApi.createTodo(text, day).then(this.confirm(key)),
     });
@@ -209,9 +209,9 @@ class TodoStore extends Store<Todos> {
     await this.read(this.reading('view', first, last));
   }
 
-  protected override change(change: Change<Todos>): void {
+  protected override request(change: Change<Todos>): Promise<void> {
     if (this.ledger.isSaved()) this.saved.clear();
-    super.change(change);
+    return super.request(change);
   }
 
   private edit(key: string, apply: Next<Todos>, request: (todo: Todo) => Promise<Todo>): void {

@@ -39,6 +39,7 @@ const same: Next<Routines> = state => state;
 class RoutineStore extends Store<Routines> {
   readonly arePromptsOpen = new State(false);
   private readonly keys = new Keys();
+  private readonly preparing = new Set<number>();
   private readonly savedIds = new Map<string, number>();
 
   constructor() {
@@ -59,6 +60,7 @@ class RoutineStore extends Store<Routines> {
     super.clear();
     this.keys.clear();
     this.savedIds.clear();
+    this.preparing.clear();
     this.arePromptsOpen.write(false);
   }
 
@@ -70,8 +72,17 @@ class RoutineStore extends Store<Routines> {
     void this.load(() => this.readDetail(id));
   }
 
-  prepare(id: number): void {
-    if (!this.state().details.has(id)) void this.preload(this.detailReading(id));
+  async prepare(id: number): Promise<void> {
+    if (this.preparing.has(id) || this.state().details.has(id)) return;
+    this.preparing.add(id);
+    const { fetch, apply } = this.detailReading(id);
+    await this.preload({
+      key: `prepare ${id}`,
+      fetch,
+      apply: (state: Routines, detail: RoutineDetail) =>
+        state.details.has(id) ? state : apply(state, detail),
+    });
+    this.preparing.delete(id);
   }
 
   loadExecution(id: number): Promise<void> {
@@ -132,10 +143,10 @@ class RoutineStore extends Store<Routines> {
     });
   }
 
-  createStep(id: number, text: string): void {
+  createStep(id: number, text: string): Promise<void> {
     const { key, number } = this.keys.next();
     const added = { id: -number, key, text, notes: null, position: 0 };
-    this.change({
+    return this.request({
       apply: state => stepAddedPure(state, id, added),
       send: async () => {
         const step = await routineApi.createStep(id, text);

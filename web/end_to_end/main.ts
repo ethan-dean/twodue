@@ -5,6 +5,7 @@ import { chromium, type Browser } from 'playwright-core';
 import { WEB_URL, World, type Scenario } from './harness.ts';
 import { accountScenarios } from './scenarios/account.ts';
 import { draggingScenarios } from './scenarios/dragging.ts';
+import { instantScenarios } from './scenarios/instant.ts';
 import { listScenarios } from './scenarios/lists.ts';
 import { mobileScenarios } from './scenarios/mobile.ts';
 import { navigationScenarios } from './scenarios/navigation.ts';
@@ -32,6 +33,7 @@ const scenarios: Scenario[] = [
   ...typingScenarios,
   ...navigationScenarios,
   ...draggingScenarios,
+  ...instantScenarios,
 ];
 
 const findBrowser = (): string => {
