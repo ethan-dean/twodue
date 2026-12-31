@@ -41,7 +41,7 @@ mobile/test.sh TodoTests/testRecurring    one test
 RUNS=3 mobile/test.sh                     each test three times
 ```
 
-They use the newest installed iPhone simulator and the backend above, and create accounts on it, so never point them at production. A failure names the step it happened in, and the result file, whose path is printed first, holds a screenshot. If typing fails, turn off I/O, Keyboard, Connect Hardware Keyboard in the simulator.
+They use the newest installed iPhone simulator and the backend above, and create accounts on it, so never point them at production. A failure names the step it happened in, and the result file, whose path is printed first, holds a screenshot. The environment value `TWODUE_SILENT_SOCKETS` turns live events off in debug builds, so a test can make the app miss another device's change. If typing fails, turn off I/O, Keyboard, Connect Hardware Keyboard in the simulator.
 
 ## Install on an iPhone with a free Apple account
 1. In Xcode, Settings, Accounts, add your Apple ID.

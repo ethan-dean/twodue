@@ -155,7 +155,7 @@ Sections 7 to 11, and the code in section 12, land together: the server refuses 
   - Not run: this machine has no Xcode. Run `mobile/test.sh` on the Mac.
 
 ## 13. Finish
-- [ ] The check command, simulation, both suites and the image builds pass.
-- [ ] The local images are tried by hand with two browsers on one account.
-- [ ] An existing local database upgrades without losing data.
-- [ ] `docs/architecture.md`, `docs/mobile.md` and `docs/api/` match the result.
+- [x] The check command, simulation, both suites and the image builds pass.
+- [x] The local images are tried by hand with two browsers on one account.
+- [x] An existing local database upgrades without losing data.
+- [x] `docs/architecture.md`, `docs/mobile.md` and `docs/api/` match the result.
