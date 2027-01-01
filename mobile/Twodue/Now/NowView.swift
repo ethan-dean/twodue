@@ -19,7 +19,6 @@ struct NowView: View {
     @Environment(Account.self) private var account
     @State private var sheet: TodoSheet?
     @State private var deleted: Todo?
-    @State private var draggedId: String?
 
     private var todos: TodoStore { account.todos }
 
@@ -86,20 +85,17 @@ struct NowView: View {
 
     private func section(_ section: [Todo]) -> some View {
         ForEach(section) { todo in
-            row(todo).onDrag {
-                draggedId = todo.id
-                return NSItemProvider(object: todo.id as NSString)
-            }
+            row(todo).onDrag { NSItemProvider(object: todo.id as NSString) }
         }
         .onMove { source, offset in
             guard let index = source.first else { return }
-            draggedId = nil
             reorder(section[index], to: offset)
         }
-        .onInsert(of: [UTType.text]) { offset, _ in
-            guard let todo = section.first(where: { $0.id == draggedId }) else { return }
-            draggedId = nil
-            reorder(todo, to: offset)
+        .onInsert(of: [UTType.text]) { offset, providers in
+            readDragged(providers) { id in
+                guard let todo = section.first(where: { $0.id == id }) else { return }
+                reorder(todo, to: offset)
+            }
         }
     }
 
@@ -141,12 +137,22 @@ struct NowView: View {
         Task { await todos.move(todo, to: todo.assignedDate.addingPure(1)) }
     }
 
-    private func moveDragged(to day: Day) {
-        guard let todo = draggedId.flatMap(todos.todoPure) else { return }
-        draggedId = nil
-        guard day != todo.assignedDate else { return }
-        Haptics.act()
-        Task { await todos.move(todo, to: day) }
+    private func moveDragged(_ providers: [NSItemProvider], to day: Day) {
+        readDragged(providers) { id in
+            guard let todo = todos.todoPure(id), day != todo.assignedDate else { return }
+            Haptics.act()
+            Task { await todos.move(todo, to: day) }
+        }
+    }
+
+    private func readDragged(
+        _ providers: [NSItemProvider], then act: @escaping @MainActor @Sendable (String) -> Void
+    ) {
+        guard let provider = providers.first else { return }
+        _ = provider.loadObject(ofClass: String.self) { id, _ in
+            guard let id else { return }
+            Task { @MainActor in act(id) }
+        }
     }
 
     private func delete(_ todo: Todo) {

@@ -28,7 +28,7 @@ struct EmailField: View {
     var body: some View {
         FieldFrame(image: "envelope", problem: problem) {
             TextField("Email", text: $email)
-                .textContentType(isUnderTest ? nil : .username)
+                .textContentType(isUnderTest ? .oneTimeCode : .username)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -53,7 +53,7 @@ struct PasswordField: View {
                     SecureField(label, text: $password)
                 }
             }
-            .textContentType(isUnderTest ? nil : contentType)
+            .textContentType(isUnderTest ? .oneTimeCode : contentType)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .accessibilityIdentifier(label)

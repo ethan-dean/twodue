@@ -76,6 +76,8 @@ struct RoutinesView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(routine.name)
+            .accessibilityValue(stepCountPure(routine.stepCount))
             .accessibilityIdentifier("routine")
             startButton(routine)
         }

@@ -11,7 +11,7 @@ struct DayStrip: View {
     let selected: Day
     let centerCount: Int32
     let select: (Day) -> Void
-    let drop: (Day) -> Void
+    let drop: ([NSItemProvider], Day) -> Void
     @State private var contentStart: CGFloat = 0
     @State private var width: CGFloat = 0
     @State private var dragX: CGFloat?
@@ -77,10 +77,10 @@ struct DayStrip: View {
             of: [UTType.text],
             delegate: StripDrop(
                 hover: { dragX = $0 },
-                drop: { x in
+                drop: { providers, x in
                     dragX = nil
                     guard let day = day(x) else { return false }
-                    drop(day)
+                    drop(providers, day)
                     return true
                 }
             ))
@@ -105,7 +105,7 @@ struct DayStrip: View {
 
 private struct StripDrop: DropDelegate {
     let hover: (CGFloat?) -> Void
-    let drop: (CGFloat) -> Bool
+    let drop: ([NSItemProvider], CGFloat) -> Bool
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         hover(info.location.x)
@@ -117,7 +117,7 @@ private struct StripDrop: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        drop(info.location.x)
+        drop(info.itemProviders(for: [UTType.text]), info.location.x)
     }
 }
 

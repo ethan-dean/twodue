@@ -1,6 +1,7 @@
 import XCTest
 
 private let waitSeconds: TimeInterval = 15
+private let scrollsMax = 5
 private let unreachableServer = "http://127.0.0.1:9"
 
 @MainActor
@@ -98,7 +99,7 @@ class PhoneTest: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: waitSeconds), "\(element) is missing")
     }
 
-    func see(_ label: String) {
+    @nonobjc func see(_ label: String) {
         see(text(label))
     }
 
@@ -109,13 +110,18 @@ class PhoneTest: XCTestCase {
         XCTAssertEqual(result, .completed, "\(element) is still there")
     }
 
-    func tap(_ label: String) {
+    @nonobjc func tap(_ label: String) {
         tap(button(label))
     }
 
     func tap(_ element: XCUIElement) {
         see(element)
         element.tap()
+    }
+
+    func scroll(to element: XCUIElement) {
+        for _ in 0..<scrollsMax where !element.exists || !element.isHittable { app.swipeUp() }
+        see(element)
     }
 
     func confirm(_ label: String) {

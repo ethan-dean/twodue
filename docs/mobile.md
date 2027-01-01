@@ -37,11 +37,16 @@ The app's queries are in `mobile/operations.graphql`. After changing one, run `n
 ```
 mobile/test.sh                            every test
 mobile/test.sh TodoTests                  one file
-mobile/test.sh TodoTests/testRecurring    one test
+mobile/test.sh TodoTests/testRecurring    one test, or several names after each other
 RUNS=3 mobile/test.sh                     each test three times
 ```
 
 They use the newest installed iPhone simulator and the backend above, and create accounts on it, so never point them at production. A failure names the step it happened in, and the result file, whose path is printed first, holds a screenshot. The environment value `TWODUE_SILENT_SOCKETS` turns live events off in debug builds, so a test can make the app miss another device's change. If typing fails, turn off I/O, Keyboard, Connect Hardware Keyboard in the simulator.
+
+### From a computer without a Mac
+`mobile/remote.sh` does the same on another Mac over SSH. It copies the repo to `~/workspace/twodue` there, without ignored files such as `.env`, installs pinned tools in `~/workspace/tools`, starts the backend and passes its arguments to `mobile/test.sh`. `mobile/remote.sh build` only compiles the app. Nothing has to be installed on that Mac except Xcode.
+
+The Mac is the SSH host `macswarm`, a hosted one from https://app.macswarm.com, or the host in `TWODUE_MAC`. Macswarm starts when it is first used. Stop it with Stop on that site, which saves `~/workspace`; `shutdown` on the Mac itself does not, and the next run starts from nothing. It allows one SSH session at a time. Never put signing certificates or other secrets on it.
 
 ## Install on an iPhone with a free Apple account
 1. In Xcode, Settings, Accounts, add your Apple ID.

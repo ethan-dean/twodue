@@ -36,8 +36,7 @@ final class SyncTests: PhoneTest {
         }
         _ = try await backend.addTodo("theirs", today)
         addTodo("dropped")
-        see(any("notice"))
-        XCTAssertTrue(any("notice").label.contains("modified by another request"))
+        see("modified by another request")
         see(row("theirs"))
         gone(row("dropped"))
         tap("Dismiss")
