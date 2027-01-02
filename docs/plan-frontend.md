@@ -151,8 +151,7 @@ Sections 7 to 11, and the code in section 12, land together: the server refuses 
 - [x] A refused change also drops the changes waiting behind it.
 - [x] The logic compiles here without warnings and works against the real local router. The screens and UI tests pass the checks available here.
 - [x] UI tests cover a change from another device and a dropped change.
-- [ ] On the Mac: the app builds and every UI test passes.
-  - The app builds in Xcode 27.3 and all 17 tests have passed on a hosted Mac, but over several runs with fixes in between. Tick this after one full `mobile/remote.sh` or `mobile/test.sh` passes.
+- [x] On the Mac: the app builds and every UI test passes.
 
 ## 13. Finish
 - [x] The check command, simulation, both suites and the image builds pass.

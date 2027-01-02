@@ -46,7 +46,7 @@ They use the newest installed iPhone simulator and the backend above, and create
 ### From a computer without a Mac
 `mobile/remote.sh` does the same on another Mac over SSH. It copies the repo to `~/workspace/twodue` there, without ignored files such as `.env`, installs pinned tools in `~/workspace/tools`, starts the backend and passes its arguments to `mobile/test.sh`. `mobile/remote.sh build` only compiles the app. Nothing has to be installed on that Mac except Xcode.
 
-The Mac is the SSH host `macswarm`, a hosted one from https://app.macswarm.com, or the host in `TWODUE_MAC`. Macswarm starts when it is first used. Stop it with Stop on that site, which saves `~/workspace`; `shutdown` on the Mac itself does not, and the next run starts from nothing. It allows one SSH session at a time. Never put signing certificates or other secrets on it.
+Name the Mac's SSH host in `TWODUE_MAC`, for example `TWODUE_MAC=user@mac mobile/remote.sh`. On a rented Mac, never put signing certificates or other secrets on it.
 
 ## Install on an iPhone with a free Apple account
 1. In Xcode, Settings, Accounts, add your Apple ID.

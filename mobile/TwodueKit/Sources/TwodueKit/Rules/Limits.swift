@@ -36,13 +36,9 @@ public func trimmedPure(_ text: String) -> String {
     return String(start[...last])
 }
 
-private let keysTogetherMax = 4
-
 public func typedPure(_ text: String, after previous: String) -> (text: String, isDone: Bool) {
     guard text.contains(where: \.isNewline) else { return (text, false) }
     let joined = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-    let addedCount = text.count - previous.count
-    let isAtEdge = addedCount == 1 || text.last?.isNewline == true
-    let isShort = (1...keysTogetherMax).contains(addedCount)
-    return (joined, isShort && isAtEdge && joined.count < text.count)
+    let isReturnKey = text.count == previous.count + 1 && joined.count <= previous.count
+    return (isReturnKey ? previous : joined, isReturnKey)
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mac="${TWODUE_MAC:-macswarm}"
+mac="${TWODUE_MAC:?set it to the SSH host of a Mac with Xcode}"
 git ls-files --cached --others --exclude-standard --deduplicate -z \
   | while IFS= read -r -d '' file; do
     if [ -e "$file" ]; then printf '%s\0' "$file"; fi

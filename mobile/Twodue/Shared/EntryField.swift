@@ -8,12 +8,24 @@ struct EntryField: View {
     var isFocusedFirst = true
     let submit: () -> Void
     @FocusState private var isFocused: Bool
+    @State private var returnCount: Int32 = 0
 
     private let charactersLeftShown = 50
 
+    private var typed: Binding<String> {
+        Binding(
+            get: { text },
+            set: { next in
+                let isDone = typedPure(next, after: text).isDone
+                text = next
+                if isDone { returnCount &+= 1 }
+            }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            TextField(prompt, text: $text, axis: .vertical)
+            TextField(prompt, text: typed, axis: .vertical)
                 .lineLimit(1...5)
                 .submitLabel(.done)
                 .focused($isFocused)
@@ -21,9 +33,12 @@ struct EntryField: View {
                 .padding(14)
                 .background(Color.gray.opacity(0.15), in: .rect(cornerRadius: 12))
                 .onChange(of: text) { previous, next in
-                    let typed = typedPure(next, after: previous)
-                    if typed.text != next { text = typed.text }
-                    if typed.isDone { submit() }
+                    let joined = typedPure(next, after: previous).text
+                    if joined != next { text = joined }
+                }
+                .onChange(of: returnCount) {
+                    text = typedPure(text, after: "").text
+                    submit()
                 }
             if rule.countPure(text) > rule.charactersMax - charactersLeftShown {
                 Text("\(rule.countPure(text)) of \(rule.charactersMax)")

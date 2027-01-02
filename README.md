@@ -47,7 +47,7 @@ mobile/test.sh
 ./dev.sh down
 ```
 
-Without a Mac of your own, `mobile/remote.sh` does all of this on a hosted one. The simulator needs no Apple account. Details are in `docs/mobile.md`.
+Without a Mac of your own, `mobile/remote.sh` does all of this on another Mac over SSH. The simulator needs no Apple account. Details are in `docs/mobile.md`.
 
 ### Deploying
 Docker Compose runs several containers. The web one includes Caddy, so nginx is not needed.
